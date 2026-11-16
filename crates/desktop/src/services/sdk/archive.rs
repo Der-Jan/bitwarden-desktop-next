@@ -104,6 +104,17 @@ pub async fn change_state(
 ) -> Result<Outcome, String> {
     change_state_checked(handle, id, change, root, store, None, None).await
 }
+/// Batch deletion keeps each entry bound to the revision reviewed by the user.
+pub async fn change_at_revision(
+    handle: SessionClient,
+    id: CipherId,
+    root: PathBuf,
+    store: ProfileStore,
+    revision: chrono::DateTime<chrono::Utc>,
+    change: Change,
+) -> Result<Outcome, String> {
+    change_state_checked(handle, id, change, root, store, Some(revision), None).await
+}
 pub async fn change_state_expected(
     handle: SessionClient,
     id: CipherId,
@@ -161,7 +172,7 @@ async fn change_state_checked(
         .cloned()
         .ok_or("Item no longer exists")?;
     if expected.is_some_and(|revision| revision != original.revision_date) {
-        return Err("The secondary changed since merge review; it was not trashed".into());
+        return Err("The entry changed since review; it was not trashed".into());
     }
     let (fresh, record, transport) =
         vault_sync::fetch(&session, root.clone(), store.clone()).await?;

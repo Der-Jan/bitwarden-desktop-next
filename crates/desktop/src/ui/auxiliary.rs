@@ -33,6 +33,7 @@ impl Application {
                     .with_always_on_top()
                     .with_active(fresh),
                 |ui, _class| {
+                    let _paste_pass = text_edit::begin(ui.ctx());
                     if fresh {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
                     }
@@ -66,6 +67,7 @@ impl Application {
                     .with_inner_size([600., 420.])
                     .with_always_on_top(),
                 |ui, _| {
+                    let _paste_pass = text_edit::begin(ui.ctx());
                     egui::CentralPanel::default().show(ui, |ui| close = self.magnify(ui));
                 },
             );
@@ -140,11 +142,13 @@ impl Application {
             }
             return close;
         }
-        let search = ui.add(
+        let search = ui.add(super::text_edit::edit(
             egui::TextEdit::singleline(&mut self.magnify_query)
                 .hint_text("Search vault")
                 .desired_width(f32::INFINITY),
-        );
+            false,
+            false,
+        ));
         if !ui.memory(|m| m.has_focus(search.id)) && self.magnify_query.is_empty() {
             search.request_focus();
         }
@@ -164,6 +168,11 @@ impl Application {
                 {
                     if let Some(id) = item.id {
                         ui.horizontal(|ui| {
+                            super::vault::item_icon(
+                                ui,
+                                crate::core::vault::kind(&item.r#type),
+                                false,
+                            );
                             if ui.button(&item.name).clicked() {
                                 request = Some(Request::Read(id));
                             }

@@ -178,7 +178,13 @@ fn append_entries_to_submenu(
                         Box::new(sub)
                     }
                     MenuChildren::None => {
-                        let accel = entry.shortcut.and_then(|s| s.to_accelerator());
+                        // Let egui handle editing accelerators once; native menu clicks
+                        // still dispatch through the registered action.
+                        let accel = if matches!(entry.action, Some(MenuAction::TextEdit(_))) {
+                            None
+                        } else {
+                            entry.shortcut.and_then(|s| s.to_accelerator())
+                        };
                         let item = MudaMenuItem::new(&entry.label, true, accel);
                         if let Some(action) = entry.action {
                             actions.insert(item.id().clone(), action);

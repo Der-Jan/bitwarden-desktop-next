@@ -78,10 +78,12 @@ impl Application {
                         ui.weak(account.server_url);
                     } else {
                         ui.label("Email address");
-                        ui.add(
+                        ui.add(super::text_edit::edit(
                             egui::TextEdit::singleline(&mut self.core.login.email)
                                 .desired_width(f32::INFINITY),
-                        );
+                            false,
+                            false,
+                        ));
                     }
                     let challenge = self.core.login.pending.is_some();
                     let mut submit = false;
@@ -281,9 +283,20 @@ impl Application {
                     }
                 });
                 ui.label("Server URL (HTTPS)");
-                ui.add_enabled(!bound, egui::TextEdit::singleline(&mut self.profile_base));
+                ui.add_enabled(
+                    !bound,
+                    super::text_edit::edit(
+                        egui::TextEdit::singleline(&mut self.profile_base),
+                        false,
+                        false,
+                    ),
+                );
                 ui.label("Additional allowed HTTPS origins (one per line)");
-                ui.add(egui::TextEdit::multiline(&mut self.profile_allowed).desired_rows(2));
+                ui.add(super::text_edit::edit(
+                    egui::TextEdit::multiline(&mut self.profile_allowed).desired_rows(2),
+                    false,
+                    false,
+                ));
                 ui.add_enabled_ui(!self.core.profile_busy, |ui| {
                     ui.horizontal(|ui| {
                         if ui.button("Save server").clicked() {

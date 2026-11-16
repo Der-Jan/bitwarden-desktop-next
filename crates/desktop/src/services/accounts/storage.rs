@@ -150,12 +150,18 @@ pub trait KeyStore: Send + Sync {
     fn delete(&self, id: Uuid) -> Result<(), String>;
 }
 struct OsKeyStore;
+fn prepare_credential_store() -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    super::wallet_activation::ensure_provider()?;
+    Ok(())
+}
 impl KeyStore for OsKeyStore {
     fn put(&self, id: Uuid, key: &[u8]) -> Result<(), String> {
         let _guard = KEYRING_LOCK
             .lock()
             .map_err(|_| "Credential store unavailable")?;
         let text = encode_key(key)?;
+        prepare_credential_store()?;
         keyring::Entry::new(SERVICE, &format!("secret-{id}"))
             // Use the byte API symmetrically: Windows set_password encodes UTF-16.
             // The payload itself is ASCII, so KWallet text/plain conversion is safe.
@@ -166,16 +172,39 @@ impl KeyStore for OsKeyStore {
         let _guard = KEYRING_LOCK
             .lock()
             .map_err(|_| "Credential store unavailable")?;
-        keyring::Entry::new(SERVICE, &format!("secret-{id}"))
-            .and_then(|e| e.get_secret())
-            .map(Zeroizing::new)
-            .map_err(|error| keyring_error("read", error))
-            .and_then(decode_key)
+        // Each Entry read opens a fresh encrypted Secret Service session. A
+        // provider-side session decode failure can be transient; retry only this
+        // read, never writes/deletes or local-envelope authentication failures.
+        prepare_credential_store()?;
+        for attempt in 0..3 {
+            let result = keyring::Entry::new(SERVICE, &format!("secret-{id}"))
+                .and_then(|entry| entry.get_secret());
+            match result {
+                Ok(bytes) => return decode_key(Zeroizing::new(bytes)),
+                Err(keyring::Error::PlatformFailure(ref source))
+                    if attempt < 2
+                        && (source.to_string().contains("Crypto error:")
+                            || source
+                                .to_string()
+                                .contains("Client public key size is invalid")) =>
+                {
+                    tracing::warn!(
+                        attempt = attempt + 1,
+                        "Retrying credential-store read with a fresh encrypted session"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(30 * (attempt + 1)));
+                }
+                Err(error) => return Err(keyring_error("read", error)),
+            }
+        }
+        unreachable!("the last read either succeeds or returns its error")
     }
+
     fn delete(&self, id: Uuid) -> Result<(), String> {
         let _guard = KEYRING_LOCK
             .lock()
             .map_err(|_| "Credential store unavailable")?;
+        prepare_credential_store()?;
         match keyring::Entry::new(SERVICE, &format!("secret-{id}"))
             .and_then(|e| e.delete_credential())
         {

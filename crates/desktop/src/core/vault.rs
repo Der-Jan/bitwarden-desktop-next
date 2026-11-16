@@ -30,6 +30,7 @@ impl Core {
     }
     pub fn set_query(&mut self, query: String) {
         self.cancel_prompt();
+        self.duplicate_selection.clear();
         self.query = query;
         self.reset_list_scroll();
         self.refilter();
@@ -210,6 +211,23 @@ impl Core {
         ))
     }
     pub(super) fn request_action(&mut self, request: Request) {
+        if let Some(batch) = &self.bulk_action {
+            let expected = batch.targets.get(batch.completed).map(|(id, _)| *id);
+            let valid = batch.waiting
+                && request.id() == expected
+                && match (&batch.kind, &request) {
+                    (model::BulkActionKind::Trash, Request::Delete(_)) => true,
+                    (model::BulkActionKind::Archive, Request::Archive { archived: true, .. }) => {
+                        true
+                    }
+                    (model::BulkActionKind::Matching(_), Request::BulkMatching(_)) => true,
+                    _ => false,
+                };
+            if !valid {
+                self.notify("Finish or cancel the selected change first", false);
+                return;
+            }
+        }
         if self.merge.is_some()
             && !matches!(
                 request,
@@ -228,6 +246,7 @@ impl Core {
                 Action::Edit | Action::Write | Action::Delete | Action::Restore | Action::Archive
             )
         {
+            self.stop_bulk_action("Synchronization is busy; remaining entries were kept");
             self.notify("Wait for synchronization to finish before editing.", false);
             return;
         }
@@ -237,11 +256,13 @@ impl Core {
         }
         self.cancel_prompt();
         let Some((target, protected, denied)) = self.authorization(&request) else {
+            self.stop_bulk_action("A selected entry is no longer available");
             self.stop_merge("A selected entry is no longer available".into());
             self.notify("This item is no longer available.", true);
             return;
         };
         if denied {
+            self.stop_bulk_action("Permission denied; remaining entries were kept");
             self.stop_merge("Permission denied; remaining entries were kept".into());
             self.notify("You do not have permission for this action.", true);
             return;
@@ -304,6 +325,7 @@ impl Core {
                     .is_some_and(|(target, _, denied)| target == prompt.target && !denied)
                 {
                     core.manager.clear_grants();
+                    core.stop_bulk_action("Item changed; remaining entries were kept");
                     core.notify("Item changed; select it again.", true);
                     return;
                 }
@@ -319,6 +341,7 @@ impl Core {
             return;
         };
         match request {
+            Request::BulkMatching(id) => self.execute_bulk_matching(scope, client, id),
             Request::ConfigureOsUnlock(enabled) => self.configure_os_unlock(scope, client, enabled),
             Request::MergeRead(id) => self.merge_read(scope, client, id),
             Request::MergeSave(view) => self.merge_save(scope, client, *view),
@@ -518,9 +541,11 @@ impl Core {
                 );
             }
             Request::Delete(id) => {
+                let batch = self.bulk_action.as_ref().map(|b| b.request);
                 self.spawn_scoped(scope, client.soft_delete_cipher(id), move |core, result| {
                     match result {
                         Ok(()) => {
+                            core.bulk_action_done(batch, id, true);
                             if core.selected == Some(id) {
                                 core.close_details();
                                 core.selected = None;
@@ -528,7 +553,10 @@ impl Core {
                             core.load_vault();
                             core.notify("Item moved to trash", false);
                         }
-                        Err(e) => core.notify(e, true),
+                        Err(e) => {
+                            core.bulk_action_done(batch, id, false);
+                            core.notify(e, true);
+                        }
                     }
                 });
             }

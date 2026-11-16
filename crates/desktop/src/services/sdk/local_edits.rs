@@ -317,3 +317,59 @@ fn update_history(view: &mut CipherView, original: &CipherView) {
         );
     }
 }
+
+impl SessionClient {
+    /// Decrypt on a worker and submit only a matching-mode change through the
+    /// existing Write authorization, revision guard, and encrypted draft flow.
+    pub async fn change_uri_matching(
+        self,
+        id: CipherId,
+        revision: chrono::DateTime<chrono::Utc>,
+        options: crate::services::uri_matching::BulkMatch,
+        default: Option<bitwarden_vault::UriMatchType>,
+    ) -> Result<bool, String> {
+        options.validate()?;
+        let session = self.session();
+        let mut view = {
+            let _lease = session.state.gate.read().await;
+            session.ensure_unlocked()?;
+            let client = session.state.client()?;
+            client.full_cipher(id).await?
+        };
+        if view.r#type != bitwarden_vault::CipherType::Login
+            || view.revision_date != revision
+            || view.deleted_date.is_some()
+            || view.archived_date.is_some()
+            || view.partial
+            || !view.edit
+            || !view.view_password
+        {
+            return Err(
+                "A selected entry changed or cannot be edited; remaining entries were kept".into(),
+            );
+        }
+        let uris = view
+            .login
+            .as_mut()
+            .and_then(|login| login.uris.as_mut())
+            .ok_or("Only login URL rules can be changed")?;
+        let mut changed = false;
+        for uri in uris {
+            if options.applies(uri, default) {
+                if options.mode == Some(bitwarden_vault::UriMatchType::RegularExpression) {
+                    fancy_regex::RegexBuilder::new(uri.uri.as_deref().unwrap_or_default()).case_insensitive(true).backtrack_limit(10_000).delegate_size_limit(512 * 1024).delegate_dfa_size_limit(512 * 1024).build().map_err(
+                        |_| "A URL is not a valid regular expression; edit this rule individually",
+                    )?;
+                }
+                uri.r#match = options.mode;
+                changed = true;
+            }
+        }
+        if changed {
+            self.save_cipher(view).await?;
+        } else {
+            session.state.grants.clear();
+        }
+        Ok(changed)
+    }
+}

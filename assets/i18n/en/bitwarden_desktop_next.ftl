@@ -777,3 +777,10 @@ ssh-agent-setup-copied = SSH_AUTH_SOCK command copied
 ssh-approval-bound-once = The host key is verified, but this signing request is not host-bound. Only one-use approval is available.
 
 ssh-approval-window-open = SSH approval is waiting in its confirmation window. Press Esc to cancel.
+
+# Vault sorting controls
+vault-sort-by = Sort by
+vault-sort-raw-url = URL (full saved value)
+vault-sort-base-domain = Base domain
+vault-sort-ascending = Ascending
+vault-sort-descending = Descending

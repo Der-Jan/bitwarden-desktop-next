@@ -9,6 +9,8 @@ default-run = "bitwarden-desktop-next"
 default = []
 
 [dependencies]
+icu_collator = "=2.4.0"
+icu_locale_core = "=2.4.0"
 async-trait = { workspace = true }
 eframe = { version = "=0.37.0", default-features = false, features = ["glow", "wayland", "x11", "accesskit"] }
 egui_extras = { version = "=0.37.0", default-features = false, features = ["svg"] }

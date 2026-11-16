@@ -93,7 +93,9 @@ recognized if present; no shell startup files are changed.
 The default command rebuilds the locked workspace before packaging.
 `--skip-build` is only for binaries just built from this working tree. Output is
 written to `dist/fedora-N/` with a SHA-256 checksum and build metadata. Development
-releases sort by UTC source timestamp, followed by the Git revision. The RPM
+releases sort by UTC source timestamp, followed by the Git revision. Modified
+builds also include a UTC build timestamp so repeated builds can upgrade cleanly.
+The RPM
 contains the app, browser helper, desktop launcher, icon and license notices.
 Runtime-loaded graphics libraries are declared in addition to generated ELF
 requirements; the selected Secret Service wallet remains a desktop requirement.

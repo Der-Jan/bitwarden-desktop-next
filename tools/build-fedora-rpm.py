@@ -37,7 +37,9 @@ epoch = output('git', 'log', '-1', '--format=%ct')
 timestamp = datetime.fromtimestamp(int(epoch), timezone.utc).strftime('%Y%m%d%H%M%S')
 version = tomllib.loads((ROOT / 'crates/desktop/Cargo.toml').read_text())['package']['version']
 dirty = subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--', 'Cargo.toml', 'Cargo.lock', 'crates', 'bitwarden_license', 'vendor'], cwd=ROOT).returncode
-release = f'0.{timestamp}.git{revision}' + ('.dirty' if dirty else '')
+release = f'0.{timestamp}.git{revision}'
+if dirty:
+    release += '.dirty.' + datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')
 if not args.skip_build:
     cargo = args.cargo or shutil.which('cargo')
     environment = os.environ.copy()

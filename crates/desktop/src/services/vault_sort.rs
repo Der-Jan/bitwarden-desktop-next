@@ -1,5 +1,5 @@
 //! Persistent column preference and transient, account-local vault sort keys.
-use bitwarden_vault::{CipherId, CipherListView, CipherListViewType};
+use bitwarden_vault::{CipherId, CipherListView, CipherListViewType, LoginUriView, UriMatchType};
 use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, cmp::Ordering, collections::HashMap, sync::Arc};
 
@@ -9,6 +9,8 @@ pub enum SortColumn {
     Username,
     LastChanged,
     BaseUrl,
+    RawUrl,
+    BaseDomain,
     #[default]
     #[serde(other)]
     Name,
@@ -26,6 +28,26 @@ pub enum SortDirection {
 pub struct VaultSort {
     pub column: SortColumn,
     pub direction: SortDirection,
+}
+impl SortColumn {
+    pub const ALL: [Self; 6] = [
+        Self::Name,
+        Self::Username,
+        Self::LastChanged,
+        Self::BaseUrl,
+        Self::RawUrl,
+        Self::BaseDomain,
+    ];
+    pub fn label(self) -> String {
+        match self {
+            Self::Name => crate::fl!("vault-column-name"),
+            Self::Username => crate::fl!("detail-field-username"),
+            Self::LastChanged => crate::fl!("vault-column-last-changed"),
+            Self::BaseUrl => crate::fl!("vault-column-base-url"),
+            Self::RawUrl => crate::fl!("vault-sort-raw-url"),
+            Self::BaseDomain => crate::fl!("vault-sort-base-domain"),
+        }
+    }
 }
 impl VaultSort {
     pub fn clicked(self, column: SortColumn) -> Self {
@@ -48,36 +70,72 @@ pub struct SortKey {
     name: String,
     username: Option<String>,
     base_url: Option<String>,
+    url_display: Option<String>,
+    raw_url: Option<String>,
+    domain: Option<String>,
 }
 impl SortKey {
     pub fn new(item: &CipherListView) -> Self {
-        let base_url = match &item.r#type {
+        Self::with_default(item, None)
+    }
+    pub fn display_url(&self) -> Option<&str> {
+        self.url_display.as_deref()
+    }
+    fn with_default(item: &CipherListView, default: Option<UriMatchType>) -> Self {
+        let url_display = match &item.r#type {
             CipherListViewType::Login(login) => login.uris.as_ref().and_then(|uris| {
                 uris.iter()
-                    .filter_map(|u| u.uri.as_deref())
-                    .find_map(base_url_for_display)
+                    .find_map(|uri| matching_url_for_display(uri, default))
             }),
             _ => None,
         };
+        let first_uri = match &item.r#type {
+            CipherListViewType::Login(login) => login
+                .uris
+                .iter()
+                .flatten()
+                .find(|u| u.uri.as_ref().is_some_and(|v| !v.trim().is_empty())),
+            _ => None,
+        };
+        let raw_url = first_uri.and_then(|u| u.uri.clone());
+        let domain = first_uri.and_then(|u| {
+            matching_url_for_display(
+                &LoginUriView {
+                    uri: u.uri.clone(),
+                    r#match: Some(UriMatchType::Domain),
+                    uri_checksum: None,
+                },
+                None,
+            )
+        });
         Self {
-            name: item.name.to_lowercase(),
+            name: item.name.clone(),
             username: match &item.r#type {
                 CipherListViewType::Login(login) => login
                     .username
                     .as_deref()
                     .filter(|value| !value.is_empty())
-                    .map(str::to_lowercase),
+                    .map(str::to_owned),
                 _ => None,
             },
-            base_url,
+            base_url: url_display.as_ref().map(|value| value.to_lowercase()),
+            url_display,
+            raw_url,
+            domain,
         }
     }
 }
 
 pub fn prepare_keys(items: &[Arc<CipherListView>]) -> HashMap<CipherId, SortKey> {
+    prepare_keys_with_default(items, None)
+}
+pub fn prepare_keys_with_default(
+    items: &[Arc<CipherListView>],
+    default: Option<UriMatchType>,
+) -> HashMap<CipherId, SortKey> {
     items
         .iter()
-        .filter_map(|item| item.id.map(|id| (id, SortKey::new(item))))
+        .filter_map(|item| item.id.map(|id| (id, SortKey::with_default(item, default))))
         .collect()
 }
 
@@ -105,17 +163,40 @@ pub fn sort_items(
             order
         }
     };
+    // One ICU collator per sort, never URL parsing or locale construction inside
+    // comparisons. ICU's compiled data is independent of OS-installed locales.
+    let tag = super::i18n::LANGUAGE_LOADER
+        .current_languages()
+        .first()
+        .map(ToString::to_string)
+        .unwrap_or_else(|| "en".into());
+    let locale = format!("{tag}-u-kn-true")
+        .parse::<icu_locale_core::Locale>()
+        .unwrap_or(icu_locale_core::Locale::UNKNOWN);
+    let mut options = icu_collator::options::CollatorOptions::default();
+    options.strength = Some(icu_collator::options::Strength::Secondary);
+    let collator = icu_collator::Collator::try_new(locale.into(), options).ok();
+    let compare = |a: &str, b: &str| {
+        collator
+            .as_ref()
+            .map_or_else(|| natural_cmp(a, b), |c| c.compare(a, b))
+    };
     prepared.sort_by(|(a, ka), (b, kb)| {
         let primary = match sort.column {
-            SortColumn::Name => directed(natural_cmp(&ka.name, &kb.name)),
+            SortColumn::Name => directed(compare(&ka.name, &kb.name)),
             SortColumn::LastChanged => directed(a.revision_date.cmp(&b.revision_date)),
-            SortColumn::Username | SortColumn::BaseUrl => {
-                match if sort.column == SortColumn::Username {
-                    (&ka.username, &kb.username)
-                } else {
-                    (&ka.base_url, &kb.base_url)
-                } {
-                    (Some(a), Some(b)) => directed(natural_cmp(a, b)),
+            SortColumn::Username
+            | SortColumn::BaseUrl
+            | SortColumn::RawUrl
+            | SortColumn::BaseDomain => {
+                let values = match sort.column {
+                    SortColumn::Username => (&ka.username, &kb.username),
+                    SortColumn::RawUrl => (&ka.raw_url, &kb.raw_url),
+                    SortColumn::BaseDomain => (&ka.domain, &kb.domain),
+                    _ => (&ka.base_url, &kb.base_url),
+                };
+                match values {
+                    (Some(a), Some(b)) => directed(compare(a, b)),
                     (Some(_), None) => Ordering::Less,
                     (None, Some(_)) => Ordering::Greater,
                     (None, None) => Ordering::Equal,
@@ -123,7 +204,7 @@ pub fn sort_items(
             }
         };
         primary
-            .then_with(|| natural_cmp(&ka.name, &kb.name))
+            .then_with(|| compare(&ka.name, &kb.name))
             .then_with(|| a.id.cmp(&b.id))
     });
     items.extend(prepared.into_iter().map(|(item, _)| item));
@@ -159,6 +240,44 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
         }
     }
     (ab.len() - i).cmp(&(bb.len() - j))
+}
+
+/// Match the saved rule, using the account default when no rule is explicit.
+/// This is a local display projection; it does not fetch or change matching rules.
+pub fn matching_url_for_display(
+    uri: &LoginUriView,
+    default: Option<UriMatchType>,
+) -> Option<String> {
+    let raw = uri.uri.as_deref()?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    match uri.r#match.or(default).unwrap_or(UriMatchType::Domain) {
+        UriMatchType::Domain => {
+            let host = base_url_for_display(raw)?;
+            let parsed = url::Url::parse(&format!("https://{host}")).ok()?;
+            Some(match parsed.host()? {
+                url::Host::Domain(host) => psl::domain_str(host).unwrap_or(host).to_owned(),
+                other => other.to_string(),
+            })
+        }
+        UriMatchType::Host => base_url_for_display(raw),
+        UriMatchType::StartsWith | UriMatchType::Exact => {
+            // Preserve the path, query and prefix while stripping URL credentials.
+            if let Ok(url) = url::Url::parse(raw)
+                && (!url.username().is_empty() || url.password().is_some())
+            {
+                return Some(format!(
+                    "{}{}",
+                    &url[..url::Position::BeforeUsername],
+                    &url[url::Position::BeforeHost..]
+                ));
+            }
+            Some(raw.to_owned())
+        }
+        UriMatchType::RegularExpression => Some(raw.to_owned()),
+        UriMatchType::Never => Some("Never".into()),
+    }
 }
 
 /// Display only a web hostname and non-default port. Never expose URI paths,

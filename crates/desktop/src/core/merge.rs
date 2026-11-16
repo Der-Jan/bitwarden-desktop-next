@@ -27,6 +27,7 @@ impl Core {
     pub fn begin_merge(&mut self, ids: Vec<CipherId>) {
         if self.filter.section != VaultSection::Duplicates
             || ids.len() < 2
+            || self.bulk_action.is_some()
             || self.merge.is_some()
             || self.sync.values().any(|s| s.busy)
             || self.detail_save.is_some()

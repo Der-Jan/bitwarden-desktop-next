@@ -27,7 +27,14 @@ impl Application {
             egui::Panel::left("collapsed-navigation")
                 .exact_size(44.)
                 .show(ui, |ui| {
-                    if ui.button("»").clicked() {
+                    if ui
+                        .add(
+                            egui::Button::image(symbol(crate::assets::SIDEBAR_EXPAND))
+                                .image_tint_follows_text_color(true),
+                        )
+                        .on_hover_text("Expand sidebar")
+                        .clicked()
+                    {
                         self.core.settings.sidebar_collapsed = false;
                         self.core.save_settings();
                     }
@@ -60,7 +67,15 @@ impl Application {
                                 })
                                 .fit_to_exact_size(egui::vec2(170., 42.)),
                             );
-                            if ui.small_button("«").clicked() {
+                            if ui
+                                .add(
+                                    egui::Button::image(symbol(crate::assets::SIDEBAR_COLLAPSE))
+                                        .small()
+                                        .image_tint_follows_text_color(true),
+                                )
+                                .on_hover_text("Collapse sidebar")
+                                .clicked()
+                            {
                                 self.core.settings.sidebar_collapsed = true;
                                 self.core.save_settings();
                             }
@@ -242,10 +257,15 @@ impl Application {
         let collapsed = self.core.settings.collapsed_navigation_groups.contains(&id);
         if ui
             .add(
-                egui::Button::new(super::typography::bold_text(
-                    ui.ctx(),
-                    format!("{}  {label}", if collapsed { "▸" } else { "▾" }),
-                ))
+                egui::Button::image_and_text(
+                    symbol(if collapsed {
+                        crate::assets::CHEVRON_RIGHT
+                    } else {
+                        crate::assets::CHEVRON_DOWN
+                    }),
+                    super::typography::bold_text(ui.ctx(), label),
+                )
+                .image_tint_follows_text_color(true)
                 .frame(false),
             )
             .clicked()
@@ -339,13 +359,51 @@ impl Application {
                 });
             });
         });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::fl!("vault-sort-by"));
+            let mut column = self.core.settings.vault_sort.column;
+            egui::ComboBox::from_id_salt("vault-sort-column")
+                .selected_text(column.label())
+                .show_ui(ui, |ui| {
+                    for choice in SortColumn::ALL {
+                        ui.selectable_value(&mut column, choice, choice.label());
+                    }
+                });
+            if column != self.core.settings.vault_sort.column {
+                self.core.sort_by(column);
+            }
+            let ascending = self.core.settings.vault_sort.direction == SortDirection::Ascending;
+            if ui
+                .add(
+                    egui::Button::image(symbol(if ascending {
+                        crate::assets::SORT_ASCENDING
+                    } else {
+                        crate::assets::SORT_DESCENDING
+                    }))
+                    .image_tint_follows_text_color(true),
+                )
+                .on_hover_text(if ascending {
+                    crate::fl!("vault-sort-ascending")
+                } else {
+                    crate::fl!("vault-sort-descending")
+                })
+                .clicked()
+            {
+                self.core.sort_by(self.core.settings.vault_sort.column);
+            }
+        });
         ui.horizontal(|ui| {
             let mut query = self.core.query.clone();
             let response = ui.add_sized(
                 [ui.available_width() - 75., 30.],
-                egui::TextEdit::singleline(&mut query)
-                    .id(Id::unique("vault-search"))
-                    .hint_text("Search vault"),
+                super::text_edit::edit(
+                    egui::TextEdit::singleline(&mut query)
+                        .id(Id::unique("vault-search"))
+                        .hint_text("Search vault"),
+                    false,
+                    false,
+                )
+                .id(Id::unique("vault-search")),
             );
             if self.focus_search {
                 response.request_focus();
@@ -358,25 +416,25 @@ impl Application {
                 self.core.set_query(query);
             }
         });
-        if self.core.filter.section == VaultSection::Duplicates {
-            ui.horizontal(|ui| {
-                ui.label(format!(
-                    "{} selected for merging",
-                    self.core.duplicate_selection.len()
-                ));
-                if ui
-                    .add_enabled(
-                        self.core.duplicate_selection.len() >= 2 && self.core.merge.is_none(),
-                        egui::Button::new("Merge selected…"),
-                    )
-                    .clicked()
-                {
+        if matches!(
+            self.core.filter.section,
+            VaultSection::Duplicates | VaultSection::Active
+        ) {
+            ui.horizontal_wrapped(|ui| {
+                let idle = self.core.bulk_action.is_none() && self.core.merge.is_none();
+                let selected = !self.core.duplicate_selection.is_empty();
+                ui.label(format!("{} selected", self.core.duplicate_selection.len()));
+                if self.core.filter.section == VaultSection::Duplicates && ui.add_enabled(idle && self.core.duplicate_selection.len() >= 2, egui::Button::new("Merge selected…")).clicked() {
                     self.core.begin_merge(self.core.duplicate_selection.clone());
                 }
-                if ui.button("Clear selection").clicked() {
-                    self.core.duplicate_selection.clear();
-                }
+                if ui.add_enabled(idle && selected, egui::Button::new("Delete selected…")).clicked() {self.core.begin_bulk_action(crate::core::model::BulkActionKind::Trash);}
+                if ui.add_enabled(idle && selected && self.core.remote(), egui::Button::new("Archive selected…")).clicked() {self.core.begin_bulk_action(crate::core::model::BulkActionKind::Archive);}
+                if ui.add_enabled(idle && selected, egui::Button::new("Change matching…")).clicked() {self.core.begin_bulk_action(crate::core::model::BulkActionKind::Matching(Default::default()));}
+                if ui.add_enabled(idle, egui::Button::new("Select all")).on_hover_text("Select all entries in the current filtered list, including rows outside the visible scroll area").clicked() {self.core.select_all_visible();}
+                if ui.add_enabled(idle && selected, egui::Button::new("Clear selection")).clicked() {self.core.duplicate_selection.clear();}
             });
+        }
+        if self.core.filter.section == VaultSection::Duplicates {
             ui.weak("Saved URL matching rules are compared within the selected vault and folder filters. Usernames and passwords may differ.");
             if let Some(cache) = self.core.current_cache() {
                 if cache.duplicate_report.is_none() && cache.duplicate_error.is_none() {
@@ -591,9 +649,12 @@ impl Application {
         let favicon = self.core.favicon.clone();
         let textures = &mut self.icon_textures;
         // Borrow the cached projection: no vault-sized clone or sorting during drawing.
-        let duplicates = self.core.filter.section == VaultSection::Duplicates;
+        let selectable = matches!(
+            self.core.filter.section,
+            VaultSection::Duplicates | VaultSection::Active
+        );
         let mut merge_selection = std::mem::take(&mut self.core.duplicate_selection);
-        if !duplicates {
+        if !selectable {
             merge_selection.clear();
         }
         let items = self
@@ -631,21 +692,20 @@ impl Application {
                             ("Base URL", SortColumn::BaseUrl),
                         ] {
                             header.col(|ui| {
-                                let suffix = if sorting.column == column {
-                                    if sorting.direction == SortDirection::Ascending {
-                                        " ↑"
+                                let image = (sorting.column == column).then(|| {
+                                    symbol(if sorting.direction == SortDirection::Ascending {
+                                        crate::assets::SORT_ASCENDING
                                     } else {
-                                        " ↓"
-                                    }
-                                } else {
-                                    ""
-                                };
+                                        crate::assets::SORT_DESCENDING
+                                    })
+                                });
                                 if ui
                                     .add(
-                                        egui::Button::new(format!(
-                                            "{}{suffix}",
-                                            super::labels::text(label)
-                                        ))
+                                        egui::Button::opt_image_and_text(
+                                            image,
+                                            Some(super::labels::text(label).into()),
+                                        )
+                                        .image_tint_follows_text_color(true)
                                         .frame(false),
                                     )
                                     .clicked()
@@ -662,11 +722,11 @@ impl Application {
                             row.set_selected(chosen);
                             row.col(|ui| {
                                 ui.horizontal(|ui| {
-                                    if duplicates && let Some(id) = item.id {
+                                    if selectable && let Some(id) = item.id {
                                         let mut checked = merge_selection.contains(&id);
                                         if ui
                                             .checkbox(&mut checked, "")
-                                            .on_hover_text("Select for merge")
+                                            .on_hover_text("Select entry for bulk actions")
                                             .changed()
                                         {
                                             if checked {
@@ -676,13 +736,6 @@ impl Application {
                                             }
                                         }
                                     }
-                                    let mark = match kind(&item.r#type) {
-                                        CipherType::Login => "L",
-                                        CipherType::SshKey => "SSH",
-                                        CipherType::SecureNote => "N",
-                                        CipherType::Card => "C",
-                                        _ => "I",
-                                    };
                                     let mut shown = false;
                                     if show_icons
                                         && let (Some(uid), CipherListViewType::Login(login)) =
@@ -708,11 +761,7 @@ impl Application {
                                         shown = true;
                                     }
                                     if !shown {
-                                        if chosen {
-                                            ui.label(mark);
-                                        } else {
-                                            ui.weak(mark);
-                                        }
+                                        item_icon(ui, kind(&item.r#type), chosen);
                                     }
                                     ui.add(egui::Label::new(&item.name).truncate());
                                 });
@@ -733,14 +782,15 @@ impl Application {
                                 );
                             });
                             row.col(|ui| {
-                                if let CipherListViewType::Login(login) = &item.r#type {
-                                    let url = login
-                                        .uris
-                                        .as_ref()
-                                        .and_then(|u| {
-                                            u.iter().filter_map(|u| u.uri.as_deref()).find_map(
-                                                services::vault_sort::base_url_for_display,
-                                            )
+                                if let CipherListViewType::Login(_) = &item.r#type {
+                                    let url = item
+                                        .id
+                                        .and_then(|id| {
+                                            self.core
+                                                .current_cache()?
+                                                .sort_keys
+                                                .get(&id)?
+                                                .display_url()
                                         })
                                         .unwrap_or_default();
                                     ui.add(egui::Label::new(url).truncate());
@@ -772,4 +822,34 @@ impl Application {
             self.list_focus = true;
         }
     }
+}
+
+/// Rasterized from embedded SVG bytes, with color supplied by the button state.
+fn symbol((uri, bytes): (&'static str, &'static [u8])) -> egui::Image<'static> {
+    egui::Image::from_bytes(uri, bytes).fit_to_exact_size(egui::vec2(14., 14.))
+}
+
+/// Same embedded symbols work in vault rows and the quick launcher.
+pub(super) fn item_icon(ui: &mut egui::Ui, kind: CipherType, selected: bool) {
+    let (asset, label) = match kind {
+        CipherType::Login => (crate::assets::ITEM_LOGIN, "Login"),
+        CipherType::Card => (crate::assets::ITEM_CARD, "Card"),
+        CipherType::Identity => (crate::assets::ITEM_IDENTITY, "Identity"),
+        CipherType::SshKey => (crate::assets::ITEM_SSH, "SSH key"),
+        CipherType::BankAccount => (crate::assets::ITEM_BANK, "Bank account"),
+        CipherType::DriversLicense => (crate::assets::ITEM_LICENSE, "Driver’s license"),
+        CipherType::Passport => (crate::assets::ITEM_PASSPORT, "Passport"),
+        _ => (crate::assets::ITEM_NOTE, "Secure note"),
+    };
+    let color = if selected {
+        ui.visuals().selection.stroke.color
+    } else {
+        ui.visuals().text_color()
+    };
+    ui.add(
+        egui::Image::from_bytes(asset.0, asset.1)
+            .fit_to_exact_size(egui::vec2(22., 22.))
+            .tint(color),
+    )
+    .on_hover_text(super::labels::text(label));
 }

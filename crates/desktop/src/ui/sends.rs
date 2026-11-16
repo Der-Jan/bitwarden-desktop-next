@@ -80,7 +80,11 @@ impl Application {
                 super::labels::text("Files"),
             );
         });
-        ui.add(egui::TextEdit::singleline(&mut self.send_query).hint_text("Search Sends"));
+        ui.add(super::text_edit::edit(
+            egui::TextEdit::singleline(&mut self.send_query).hint_text("Search Sends"),
+            true,
+            false,
+        ));
         let sends = self.core.manager.list_sends(&uid);
         let query = self.send_query.to_lowercase();
         let mut edit = None;
@@ -131,11 +135,13 @@ impl Application {
                     if draft.data["type"] == 0 {
                         ui.label(super::labels::text("Text"));
                         let mut text = draft.data["text"]["text"].as_str().unwrap_or("").to_owned();
-                        let response = ui.add(
+                        let response = ui.add(super::text_edit::edit(
                             egui::TextEdit::multiline(&mut text)
                                 .desired_rows(4)
                                 .desired_width(f32::INFINITY),
-                        );
+                            true,
+                            false,
+                        ));
                         if response.changed() {
                             draft.data["text"]["text"] = json!(text);
                         }
@@ -185,7 +191,7 @@ impl Application {
                     draft.data["authType"] = json!(auth);
                     if auth == 0 {
                         ui.label("Email addresses, separated by commas");
-                        ui.text_edit_singleline(&mut draft.emails);
+                        super::text_edit::singleline(ui, &mut draft.emails);
                     } else {
                         draft.emails.clear();
                     }
@@ -208,7 +214,7 @@ impl Application {
                         draft.data["newPassword"] = Value::Null;
                     }
                     ui.label("Maximum access count (empty = unlimited)");
-                    ui.text_edit_singleline(&mut draft.limit);
+                    super::text_edit::singleline(ui, &mut draft.limit);
                     let mut hide = draft.data["hideEmail"].as_bool().unwrap_or(false);
                     if ui
                         .checkbox(&mut hide, super::labels::text("Hide my email address"))

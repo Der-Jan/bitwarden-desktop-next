@@ -1,6 +1,7 @@
 # Native vault sorting requirements from iOS
 
-Status: column sorting implemented, full iOS parity pending, 2026-11-07. Sorting must not
+Status: locale-aware column and picker sorting implemented, 2026-11-13.
+Cross-platform acceptance remains open. Sorting must not
 change the [mTLS credential destination rules](mtls-requirements.md).
 
 ## iOS reference
@@ -24,12 +25,14 @@ others start ascending. The active column shows its direction. The application s
 column and direction in `settings.json` and restores them after restart. Unknown enum
 values fall back to Name / ascending without discarding other preferences.
 
-Name sorting lowercases Unicode and compares ASCII digit runs numerically, without
-integer-size limits. This is deterministic natural ordering, not full locale collation.
-Base URL sorts the displayed web hostname plus non-default port, using the same URI
-parser as the column. It is deliberately distinct from the iOS raw URL and registrable
-base-domain modes below. Missing web URLs sort last in both directions. Ties compare
-name ascending and then stable cipher ID, including when the primary order descends.
+The **Sort by** picker offers Name, Username, Last changed, displayed Base URL,
+raw URL and registrable Base domain. ICU uses the selected application language,
+case-insensitive comparisons and numeric runs, without installed OS locale data.
+Changing language re-sorts immediately. Raw URL uses the first nonempty saved URI
+in full; Base domain independently derives its registrable domain using the public
+suffix list, with local-host/IP fallback. Displayed Base URL remains match-aware.
+Missing values sort last in both directions. Ties compare name ascending and then
+stable cipher ID, including when the primary order descends.
 
 The list prepares transient name/URL keys when loading account data, retains filters
 and search, reselects the same cipher by ID, and resets vertical scroll after reorder.
@@ -68,7 +71,7 @@ separate feature unless explicitly brought into scope.
 
 Add a pure comparator/key builder in the search/vault domain service, persist the
 enum through settings, and apply it to the filtered list in
-`views/vault/update/list.rs`. Avoid repeated URL parsing inside every comparator
+`services/vault_sort.rs` and `core/vault.rs`. Avoid repeated URL parsing inside every comparator
 call; compute transient per-account keys when the snapshot changes. Current
 SDK list projections must be checked for URI/revision availability before choosing
 the projection or fetching additional data. Never require full password-bearing
@@ -115,3 +118,74 @@ failure or cancellation may leave some secondaries already in Trash and the
 others active. No permanent delete is performed. Canceling the dialog, locking or switching
 accounts cancels the transient merge workflow; restart does not silently resume
 trashing. Existing encrypted drafts and lifecycle-intent recovery remain in use.
+
+## Match-aware URL column and selected duplicate deletion (2026-11-13)
+
+The URL column and its sorting key now use the first nonempty displayable URI's
+saved matching rule, falling back to the account policy default and then Base
+domain. Base domain shows the registrable domain (using the public suffix list,
+with host fallback for local names/IPs), without subdomains, scheme or port.
+Host shows the full hostname and non-default port. Starts with and Exact retain
+the saved prefix/URL, including paths and queries, but strip URL credentials.
+Regular expression displays the saved expression; Never displays “Never”.
+The account caches these display values and sorts by them rather than parsing
+URLs while drawing rows. Multiple URIs retain their saved ordering.
+
+Duplicates now offers **Delete selected…** beside **Merge selected…**, enabled
+for one or more checked entries. Confirmation explicitly states that all checked
+entries will move to Trash, including a selected primary. Each entry uses its
+normal Delete permission, master-password reprompt, and revision checks. Server
+requests run sequentially and require a confirmed outcome before continuing.
+The batch stops on changed data, denied access, failure or uncertain outcome;
+previously trashed entries remain recoverable. Cancel/lock/account switch stops
+remaining work; a request already sent may complete. No permanent deletion or
+automatic resume is performed.
+
+## Bulk archive, matching changes, selection and local default (2026-11-13)
+
+Active and duplicate lists share checkboxes, **Select all**, **Clear selection**,
+**Delete selected…**, **Archive selected…**, and **Change matching…**. Merge remains
+available only in Duplicates. Select all uses the whole current filtered list,
+including offscreen rows; changing the search or navigation clears selection.
+Archive requires a server account and uses the normal revision-bound archive
+flow. Both lifecycle actions run sequentially, retaining per-entry authorization
+and stopping on denied permissions, changed revisions, or unconfirmed outcomes.
+
+Change matching edits only the matching mode on existing login URLs. Its optional
+domain scope includes that exact host and subdomains, with hostname boundaries;
+it does not match unrelated suffixes. By default only currently effective Base
+domain rules are changed, and Host is the proposed new mode. Default and all six
+explicit modes are available. Selecting Regular expression interprets the saved
+URL as the pattern and rejects invalid patterns; it does not synthesize a regex.
+Entries without applicable rules are skipped before confirmation starts the batch.
+The existing encrypted local draft/upload flow confirms each server write before
+continuing. Cancel or lock stops remaining work; an in-flight change may finish.
+Failed or uncertain writes leave the remaining entries unchanged and can retain
+a local draft for normal synchronization recovery. No URLs, credentials or other
+fields are rewritten by the batch.
+
+Settings / Appearance includes **Default URL matching**. For URL rules without
+an explicit mode, local display and duplicate analysis use the organization
+policy default, then this app preference, then Base domain. Explicit rules are
+unchanged. The preference is local to this app; other clients use their own
+defaults. Use the bulk action to persist explicit matching rules across clients.
+Changing this preference rebuilds URL display/sort keys and duplicate analysis.
+
+## Bulk matching upload efficiency and wallet recovery (2026-11-13)
+
+Matching updates now prepare all approved edits as encrypted local drafts, then
+run one upload/reconciliation pass for the batch. Per-entry Write authorization
+and revision checks remain in place. Vaultwarden's current cipher routes provide
+bulk lifecycle/move actions, but general content edits still use individual
+`PUT /ciphers/{id}` requests; these requests reuse authorization and transport
+within an upload pass until credentials approach expiry. Session/profile
+revocation and every item's conflict/permission checks are retained. This is not
+an atomic server transaction. A partial failure leaves unconfirmed drafts for
+normal reconciliation, without blindly replaying uncertain writes.
+
+Webtop's KWallet Secret Service reproduced encrypted-session decode and DH
+handshake failures against a temporary synthetic item, which was removed.
+Credential reads retry at most twice with fresh encrypted sessions only for
+these classified failures. Writes, deletes, invalid local keys and AEAD envelope
+failures are not retried by this change; no plaintext transport fallback is used.
+Bulk errors now retain the original synchronization error and stop the spinner.

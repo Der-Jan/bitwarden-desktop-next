@@ -26,7 +26,8 @@ use tokio::sync::broadcast;
 
 pub use definitions::menu_tree;
 pub use entry::{
-    DynamicSubmenu, EnabledWhen, MenuAction, MenuChildren, MenuEntry, MenuState, MenuTree,
+    DynamicSubmenu, EditCommand, EnabledWhen, MenuAction, MenuChildren, MenuEntry, MenuState,
+    MenuTree,
 };
 pub use native::NativeMenuHandle;
 #[cfg(any(target_os = "windows", target_os = "macos"))]

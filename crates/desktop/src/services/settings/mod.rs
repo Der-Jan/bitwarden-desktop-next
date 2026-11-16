@@ -106,6 +106,8 @@ pub struct Settings {
     /// Download website icons through the account server and reuse the encrypted
     /// local cache. Explicitly saved false values remain an opt-out.
     pub show_favicons: bool,
+    /// Local default for URL rules without an explicit matching mode.
+    pub uri_match_default: Option<bitwarden_vault::UriMatchType>,
 
     /// Master switch: keep the tray icon visible even when the app is in the
     /// foreground.
@@ -154,6 +156,7 @@ impl Default for Settings {
             ssh_agent: false,
             autotype_enabled: false,
             show_favicons: true,
+            uri_match_default: None,
             show_tray_icon: false,
             minimize_to_tray: false,
             close_to_tray: false,

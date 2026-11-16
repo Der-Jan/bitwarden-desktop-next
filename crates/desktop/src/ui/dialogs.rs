@@ -8,7 +8,8 @@ use bitwarden_generators::{
 };
 impl Application {
     pub(super) fn any_modal(&self) -> bool {
-        self.core.merge.is_some()
+        self.core.bulk_action.is_some()
+            || self.core.merge.is_some()
             || self.core.prompt.is_some()
             || self.core.browser_approval.is_some()
             || self.core.settings_open
@@ -28,6 +29,7 @@ impl Application {
                 data.remove::<(f32, Option<egui::Vec2>, u8)>(Id::unique("settings-resize-state"));
             });
         }
+        self.bulk_action_dialog(ctx);
         self.merge_dialog(ctx);
         self.profile_dialog(ctx);
         if self.core.settings_open {
@@ -152,6 +154,7 @@ impl Application {
     }
     fn settings(&mut self, ctx: &egui::Context) {
         let mut changed = false;
+        let previous_uri_default = self.core.settings.uri_match_default;
         let mut close_for_os_unlock = false;
         let monitor = ctx
             .input_for(
@@ -206,6 +209,7 @@ impl Application {
                             } else if let Ok(tag) = app.core.settings.language.parse() {
                                 services::i18n::set_language(tag);
                             }
+                            app.core.refilter();
                             changed = true;
                         }
                         #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -259,6 +263,16 @@ impl Application {
                                 super::labels::text("Show website icons"),
                             )
                             .changed();
+                        ui.label("Default URL matching");
+                        egui::ComboBox::from_id_salt("default-uri-matching")
+                            .selected_text(app.core.settings.uri_match_default.map(|mode| services::uri_matching::LABELS[mode as usize]).unwrap_or("Base domain (standard)"))
+                            .show_ui(ui, |ui| {
+                                changed |= ui.selectable_value(&mut app.core.settings.uri_match_default, None, "Base domain (standard)").changed();
+                                for (index,label) in services::uri_matching::LABELS.iter().enumerate().skip(1) {
+                                    changed |= ui.selectable_value(&mut app.core.settings.uri_match_default, services::uri_matching::from_number(Some(index as u64)), *label).changed();
+                                }
+                            });
+                        ui.weak("Used in this app for URLs without an explicit rule. Organization defaults take precedence. Other clients keep their own defaults. Use Change matching to save explicit rules across clients.");
                         ui.weak("Website icons download from your configured server as entries become visible, then reuse the encrypted local cache.");
                         if app.core.settings.show_favicons && let Some(uid) = app.core.active {
                             let (loaded, pending, failed) = app.core.favicon.counts(&uid);
@@ -486,6 +500,9 @@ impl Application {
             },
         );
         self.core.settings_open = open && !self.profile_open && !close_for_os_unlock;
+        if self.core.settings.uri_match_default != previous_uri_default {
+            self.core.refresh_uri_default();
+        }
         if changed {
             self.core.save_settings();
             ctx.request_repaint();
@@ -540,13 +557,13 @@ impl Application {
                 } else if app.generator_mode == 1 {
                     ui.add(egui::Slider::new(&mut app.generator_words, policy.min_words.max(3)..=20).text("Words"));
                     ui.label("Separator");
-                    ui.text_edit_singleline(&mut app.generator_separator);
+                    super::text_edit::singleline(ui,&mut app.generator_separator);
                     ui.add_enabled(app.generator_mode != 1 || !policy.capitalize, egui::Checkbox::new(&mut app.generator_upper, super::labels::text("Capitalize")));
                     ui.add_enabled(app.generator_mode != 1 || !policy.include_number, egui::Checkbox::new(&mut app.generator_numbers, super::labels::text("Include number")));
                 } else {
                     egui::ComboBox::from_id_salt("username-kind").selected_text(["Word","Subaddress","Catch-all"][app.username_mode]).show_ui(ui,|ui|{for(i,label)in["Word","Subaddress","Catch-all"].iter().enumerate(){ui.selectable_value(&mut app.username_mode,i,*label);}});
-                    if app.username_mode==1 {ui.label("Email");ui.text_edit_singleline(&mut app.username_email);}
-                    if app.username_mode==2 {ui.label("Domain");ui.text_edit_singleline(&mut app.username_domain);}
+                    if app.username_mode==1 {ui.label("Email");super::text_edit::singleline(ui,&mut app.username_email);}
+                    if app.username_mode==2 {ui.label("Domain");super::text_edit::singleline(ui,&mut app.username_domain);}
                     ui.add_enabled(app.generator_mode != 1 || !policy.capitalize, egui::Checkbox::new(&mut app.generator_upper, super::labels::text("Capitalize")));
                     ui.add_enabled(app.generator_mode != 1 || !policy.include_number, egui::Checkbox::new(&mut app.generator_numbers, super::labels::text("Include number")));
                 }
@@ -652,6 +669,7 @@ impl Application {
                 .with_inner_size(size)
                 .with_min_inner_size([560., 350.]),
             |ui, class| {
+                let _paste_pass = text_edit::begin(ui.ctx());
                 let child = ui.ctx().clone();
                 ui.style_mut().interaction.selectable_labels = false;
                 ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
@@ -806,6 +824,7 @@ impl Application {
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(("folder-editor",id)),egui::ViewportBuilder::default()
             .with_title(title).with_app_id(crate::assets::DESKTOP_APP_ID).with_icon(crate::assets::window_icon().unwrap_or_default())
             .with_inner_size([500.,280.]).with_min_inner_size([360.,220.]).with_active(fresh),|ui,_class| {
+                let _paste_pass = text_edit::begin(ui.ctx());
             if fresh {ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);}
             cancel=ui.ctx().input(|i|i.viewport().close_requested()||i.key_pressed(Key::Escape));
             egui::CentralPanel::default().show(ui,|ui| {
@@ -817,7 +836,7 @@ impl Application {
                         ui.label("Entries will be kept in the vault without this folder. Other folders, including nested folders, are kept.");
                     } else {
                         ui.label("Folder name (use / for nested folders)");
-                        let response=ui.add(egui::TextEdit::singleline(&mut editor.name).char_limit(1000).desired_width(f32::INFINITY));
+                        let response=ui.add(super::text_edit::edit(egui::TextEdit::singleline(&mut editor.name).char_limit(1000).desired_width(f32::INFINITY), false, false));
                         if fresh {response.request_focus();}
                         if response.lost_focus()&&ui.input(|i|i.key_pressed(Key::Enter)) {submit=true;}
                     }
@@ -940,6 +959,7 @@ impl Application {
                 .with_always_on_top()
                 .with_active(fresh),
             |ui, _| {
+                let _paste_pass = text_edit::begin(ui.ctx());
                 egui::CentralPanel::default().show(ui, |ui| self.proxy_content(ui, fresh));
             },
         );
@@ -956,7 +976,7 @@ impl Application {
             ui.label("HTTP Basic authentication. Credentials stay in memory for this app session.");
             if form.challenge.rejected{ui.colored_label(ui.visuals().error_fg_color,"The proxy rejected the previous credentials.");}
             ui.label("Username");
-            let username=ui.add(egui::TextEdit::singleline(&mut *form.username).char_limit(1024).desired_width(f32::INFINITY));
+            let username=ui.add(super::text_edit::edit(egui::TextEdit::singleline(&mut *form.username).char_limit(1024).desired_width(f32::INFINITY), false, false));
             if fresh{username.request_focus();}
             ui.label("Password");
             let password=secret(ui,&mut form.password,("proxy-password",form.challenge.id),false);
@@ -972,6 +992,62 @@ impl Application {
             self.core.cancel_proxy();
         } else if submit {
             self.core.submit_proxy();
+        }
+    }
+}
+
+impl Application {
+    fn bulk_action_dialog(&mut self, ctx: &egui::Context) {
+        if self.core.prompt.is_some() {
+            return;
+        }
+        let Some(batch) = self.core.bulk_action.as_mut() else {
+            return;
+        };
+        let total = batch.targets.len();
+        let complete = batch.completed == total && !batch.uploading && batch.prepared.is_empty();
+        let mut confirm = false;
+        let mut cancel = false;
+        let response = egui::Modal::new(Id::unique(("bulk-action", batch.request))).show(ctx, |ui| {
+            ui.set_width(480.);
+            ui.heading(batch.kind.title());
+            if !batch.confirmed {
+                match &mut batch.kind {
+                    crate::core::model::BulkActionKind::Trash => {
+                        ui.label(format!("Move all {total} selected entries to Trash, including any selected primary?"));
+                        ui.label("Entries can be restored until the server purges them.");
+                    }
+                    crate::core::model::BulkActionKind::Archive => {ui.label(format!("Archive all {total} selected entries? They will remain available in Archive."));}
+                    crate::core::model::BulkActionKind::Matching(options) => {
+                        ui.label(format!("Update matching rules in up to {total} selected entries. URL text and other fields stay unchanged."));
+                        ui.label("Only URLs under this domain (optional)");
+                        super::text_edit::singleline(ui,&mut options.domain);
+                        ui.weak("Includes this exact host and its subdomains. Leave empty to include all selected URLs.");
+                        ui.checkbox(&mut options.only_base_domain, "Only change rules currently using Base domain");
+                        ui.label("New matching mode");
+                        egui::ComboBox::from_id_salt("bulk-uri-match").selected_text(options.mode.map(|mode| services::uri_matching::LABELS[mode as usize]).unwrap_or("Default")).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut options.mode, None, "Default");
+                            for (index,label) in services::uri_matching::LABELS.iter().enumerate() {ui.selectable_value(&mut options.mode, services::uri_matching::from_number(Some(index as u64)), *label);}
+                        });
+                        if options.mode == Some(bitwarden_vault::UriMatchType::RegularExpression) {ui.weak("Existing URL text will be interpreted as a regular expression. Edit individual rules if you need different patterns.");}
+                        if let Err(error) = options.validate() {ui.colored_label(ui.visuals().error_fg_color, error);}
+                        ui.weak("Entries with no matching URL rules are skipped. Changed entries are prepared locally, then uploaded together in one synchronization pass.");
+                    }
+                }
+                confirm = ui.button("Apply to selected entries").clicked();
+            } else {
+                ui.label(format!("{} of {total} entries {}", batch.completed, if matches!(batch.kind, crate::core::model::BulkActionKind::Matching(_)) && !complete {"prepared locally"} else {"completed"}));
+                if !batch.prepared.is_empty() && batch.error.is_some() { ui.weak("Prepared edits remain as encrypted local drafts. Close this dialog and synchronize to reconcile them before retrying."); }
+                if let Some(error) = &batch.error {ui.colored_label(ui.visuals().error_fg_color, error);}
+                else if !complete {ui.spinner(); if batch.uploading {ui.label("Waiting for server confirmation…");}}
+            }
+            if batch.waiting || batch.refreshing || batch.uploading {ui.weak("Stopping cancels remaining steps. Prepared local drafts are retained; an upload already in progress may still complete.");}
+            cancel = ui.button(if complete || batch.error.is_some() {"Close"} else if batch.confirmed {"Stop remaining steps"} else {"Cancel"}).clicked();
+        });
+        if cancel || response.should_close() {
+            self.core.cancel_bulk_action();
+        } else if confirm {
+            self.core.confirm_bulk_action();
         }
     }
 }

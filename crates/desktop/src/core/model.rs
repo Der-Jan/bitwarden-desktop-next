@@ -85,6 +85,7 @@ pub enum Request {
         collections: Vec<bitwarden_collections::collection::CollectionId>,
     },
     Delete(CipherId),
+    BulkMatching(CipherId),
     Restore(CipherId),
     Archive {
         cipher: CipherId,
@@ -112,6 +113,7 @@ impl Request {
             | Self::Edit(id)
             | Self::ReviewLocal(id)
             | Self::DiscardLocal(id)
+            | Self::BulkMatching(id)
             | Self::Delete(id)
             | Self::Restore(id) => Some(*id),
             Self::Save(v) | Self::MergeSave(v) => v.id,
@@ -127,9 +129,11 @@ impl Request {
             Self::Read(_) | Self::MergeRead(_) => Action::Read,
             Self::Copy(..) | Self::CopyText(..) => Action::Copy,
             Self::Edit(_) | Self::ReviewLocal(_) => Action::Edit,
-            Self::MergeSave(_) | Self::Save(_) | Self::DiscardLocal(_) | Self::Placement { .. } => {
-                Action::Write
-            }
+            Self::BulkMatching(_)
+            | Self::MergeSave(_)
+            | Self::Save(_)
+            | Self::DiscardLocal(_)
+            | Self::Placement { .. } => Action::Write,
             Self::Delete(_) | Self::MergeTrash(..) => Action::Delete,
             Self::Restore(_) => Action::Restore,
             Self::Archive { .. } => Action::Archive,
@@ -203,4 +207,33 @@ pub(crate) fn zero_value(value: &mut serde_json::Value) {
         serde_json::Value::Object(o) => o.values_mut().for_each(zero_value),
         _ => {}
     }
+}
+
+/// Metadata only; each entry still uses its own scoped action authorization.
+#[derive(Clone)]
+pub enum BulkActionKind {
+    Trash,
+    Archive,
+    Matching(crate::services::uri_matching::BulkMatch),
+}
+impl BulkActionKind {
+    pub fn title(&self) -> &'static str {
+        match self {
+            Self::Trash => "Move selected entries to Trash",
+            Self::Archive => "Archive selected entries",
+            Self::Matching(_) => "Change URL matching",
+        }
+    }
+}
+pub struct BulkActionState {
+    pub kind: BulkActionKind,
+    pub uploading: bool,
+    pub prepared: Vec<CipherId>,
+    pub request: uuid::Uuid,
+    pub targets: Vec<(CipherId, chrono::DateTime<chrono::Utc>)>,
+    pub completed: usize,
+    pub confirmed: bool,
+    pub waiting: bool,
+    pub refreshing: bool,
+    pub error: Option<String>,
 }

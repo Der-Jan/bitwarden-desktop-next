@@ -319,3 +319,87 @@ only proves the fixture: the native SDK paths themselves must pass T1/T2. Repeat
 the platform storage/proxy matrix on Linux/Flatpak, Windows and macOS before
 claiming support there. Tests and device runs in the iOS branches are references,
 not evidence that this native app passes these gates.
+
+
+## Future idea: certificate vault items and Vault PKI renewal
+
+Status: **proposal for a future version, not implemented** (2026-11-13).
+Requested use case: store password-protected `.pfx` / `.p12` client/mTLS
+certificates in the vault, show their expiry and identity information, and
+optionally obtain replacements automatically from the user's HashiCorp Vault.
+This is separate from the existing server-profile certificate import feature.
+
+### Certificate information and compatible storage
+
+- Start with a normal Secure Note plus an SDK-encrypted PFX attachment, retaining
+  compatibility with other Bitwarden/Vaultwarden clients. A certificate view in
+  this app would interpret that item rather than introduce a new server item type.
+- Parse the bundle locally with its passphrase. Show the matching leaf's subject,
+  issuer, SANs, serial number, SHA-256 fingerprint, validity dates, remaining
+  lifetime, key algorithm and client-auth usage. Show relevant chain expiry too.
+- Store parsed metadata in encrypted custom fields; keep a saved PFX passphrase
+  in a hidden field. Treat metadata as derived data and refresh it when the
+  attachment changes. Proposed expiry warnings: configurable thresholds such as
+  30 and 7 days. Time validity alone does not establish trust or revocation status.
+- Provide manual replacement and later an explicit **Renew certificate** action.
+  Storing a certificate does not automatically install or activate it for mTLS.
+
+### Enrollment and renewal options
+
+- **Vault PKI HTTP API:** initial integration candidate for Vault Community.
+  Generate the private key and a PKCS#10 CSR locally, authenticate to Vault, and
+  submit the CSR to `POST /v1/<pki-mount>/sign/<role>`. Package the returned leaf
+  and CA chain with the local key as a new PFX. This is Vault's API, not a
+  vendor-neutral enrollment protocol. Renewal obtains a replacement certificate;
+  it does not extend the signed expiry date of the existing certificate.
+- **EST (Enrollment over Secure Transport, RFC 7030):** a standardized option
+  for client certificate enrollment and re-enrollment. HashiCorp documents its
+  EST implementation as a **Vault Enterprise** feature requiring commercial
+  licensing, not a Community feature. Consider an EST provider later if the
+  configured CA supports it. EST itself is an open standard.
+- **ACME (RFC 8555):** supported by Vault for domain-validated leaf server
+  certificates, but not the initial choice for this requested client/mTLS use
+  case. SCEP is another enrollment standard; Vault also licenses its SCEP
+  implementation as Enterprise. Do not assume either is enabled on a server.
+
+### Proposed renewal behavior and boundaries
+
+Record an explicit renewal configuration: Vault HTTPS address and trust,
+namespace if applicable, PKI mount, permitted role, authentication method,
+expected subject/SANs, requested lifetime and renewal threshold. Use narrowly
+scoped Vault permissions, not a root token. Keep Vault authentication secrets
+protected and separate from Vaultwarden account credentials; do not send tokens
+or client identities to unrelated origins.
+
+Renew before expiry, preferably with a fresh key, and validate the returned
+certificate/key pair, requested identity, client-auth usage and chain before
+publishing it. If certificate authentication is used to reach Vault, schedule
+renewal while that credential is still valid and retain a separate bootstrap/
+recovery route for an expired credential. Never bypass TLS verification to recover.
+
+Initially, automation would run only while this app is running and the vault is
+unlocked, with bounded retry/backoff and visible status. Renewal while locked or
+while the app is closed needs a separate, explicitly designed service/credential
+model; do not imply that a desktop timer guarantees unattended renewal. Vault
+Agent's existing PKI certificate rotation is another deployment option to assess.
+
+Keep the current working attachment until its replacement and metadata are
+confirmed and recoverable. Attachment upload and item metadata update are separate
+server operations, so use revision checks and durable recovery rather than claim
+atomic replacement. Keep old material until activation is confirmed. Applying a
+renewed certificate to an mTLS server profile must be separately opted into and
+must retire the old connection pools/session tickets safely. Bootstrap access
+before vault unlock must remain available without depending on a locked item.
+
+Suggested delivery sequence: certificate metadata and expiry warnings; manual
+renewal through the Vault PKI API; then opt-in automatic renewal and optional EST.
+Before implementation, confirm the actual PKI mount/role, authentication method,
+identity constraints and deployment expectations with the user.
+
+References checked on 2026-11-13:
+
+- [Vault PKI signing API](https://developer.hashicorp.com/vault/api-docs/secret/pki#sign-certificate)
+- [Vault EST and Enterprise requirement](https://developer.hashicorp.com/vault/docs/secrets/pki/est)
+- [Vault ACME](https://developer.hashicorp.com/vault/docs/secrets/pki/acme)
+- [Vault SCEP and Enterprise requirement](https://developer.hashicorp.com/vault/docs/secrets/pki/scep)
+- [Vault Agent certificate rotation](https://developer.hashicorp.com/vault/docs/agent-and-proxy/agent/template)

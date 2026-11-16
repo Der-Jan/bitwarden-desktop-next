@@ -9,6 +9,7 @@ mod merge;
 mod sends;
 #[cfg(test)]
 mod tests;
+mod text_edit;
 mod typography;
 mod vault;
 pub mod window_loop;
@@ -165,11 +166,13 @@ impl Application {
             let offset = self.restore_offset.unwrap_or(self.list_offset);
             self.list_offset = if reset_list { 0. } else { offset };
             self.restore_offset = (!reset_list).then_some(offset);
+            let pending_paste = text_edit::paste_pending(ctx);
             ctx.memory_mut(|m| {
                 let options = m.options.clone();
                 *m = egui::Memory::default();
                 m.options = options;
             });
+            text_edit::reset(ctx, self.core.clear_epoch, pending_paste);
             // Layout caches can contain plaintext glyph strings from the previous session.
             ctx.set_font_providers(vec![]);
         }
@@ -182,6 +185,7 @@ impl Application {
     fn action(&mut self, ctx: &egui::Context, action: services::menu::MenuAction) {
         use services::menu::MenuAction::*;
         match action {
+            TextEdit(command) => text_edit::queue(ctx, command),
             Minimize => {
                 if self.core.settings.minimize_to_tray {
                     if !self.core.hidden {
@@ -225,7 +229,8 @@ impl Application {
     }
     fn menus(&mut self, ui: &mut egui::Ui) {
         let tree = services::menu::menu_tree();
-        let state = self.core.menu_state();
+        let mut state = self.core.menu_state();
+        text_edit::menu_state(ui.ctx(), &mut state);
         let accounts = self.core.manager.accounts();
         let mut action = None;
         if let Some(menu) = self.core.native_menu.as_mut() {
@@ -278,6 +283,7 @@ impl Application {
         let ctx = ui.ctx().clone();
         self.core.poll();
         self.cleanup(&ctx);
+        let _paste_pass = text_edit::begin(&ctx);
         accent::apply(&ctx, self.core.appearance, self.core.settings.theme);
         ui.set_style(ctx.global_style());
         if let Some(action) = self.core.window_action.take() {
@@ -400,6 +406,7 @@ impl Application {
         if scope
             .as_ref()
             .is_some_and(|scope| scope.current(&self.core))
+            || (scope.is_none() && !self.core.unlocked() && source.is_none())
         {
             for text in copies {
                 self.copy_widget_text(text, source);
@@ -446,13 +453,15 @@ pub fn secret(
     id: impl std::hash::Hash + std::fmt::Debug,
     reveal: bool,
 ) -> egui::Response {
-    let output = egui::TextEdit::singleline(value)
-        .id_salt(id)
-        .password(!reveal)
-        .desired_width(f32::INFINITY)
-        .show(ui);
-    let mut state = output.state;
-    state.clear_undoer();
-    state.store(ui.ctx(), output.response.id);
-    output.response.response
+    let field_id = ui.make_persistent_id(egui::IdSalt::new(id));
+    ui.add(
+        text_edit::edit(
+            egui::TextEdit::singleline(value)
+                .password(!reveal)
+                .desired_width(f32::INFINITY),
+            true,
+            !reveal,
+        )
+        .id(field_id),
+    )
 }

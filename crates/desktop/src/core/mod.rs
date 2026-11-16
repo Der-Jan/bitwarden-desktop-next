@@ -141,6 +141,7 @@ pub struct Core {
     pub detail_open: bool,
     pub detail_request: Option<uuid::Uuid>,
     pub merge: Option<merge::Merge>,
+    pub bulk_action: Option<model::BulkActionState>,
     pub duplicate_selection: Vec<bitwarden_vault::CipherId>,
     pub detail_save: Option<uuid::Uuid>,
     pub placement_editor: Option<model::PlacementEditor>,
@@ -247,6 +248,7 @@ impl Core {
             detail_open: false,
             detail_request: None,
             merge: None,
+            bulk_action: None,
             duplicate_selection: Vec::new(),
             detail_save: None,
             placement_editor: None,
@@ -347,6 +349,7 @@ impl Core {
         self.poll_proxy();
         self.flush_saved_uploads();
         self.poll_merge();
+        self.poll_bulk_action();
         self.poll_incoming();
         self.refresh_agent();
     }
@@ -421,6 +424,14 @@ impl Core {
         {
             self.merge = None;
         }
+        if !preserve_list
+            || self
+                .bulk_action
+                .as_ref()
+                .is_some_and(|b| !b.refreshing && b.error.is_none())
+        {
+            self.bulk_action = None;
+        }
         self.duplicate_selection.clear();
         self.cancel_duplicate_scan();
         if let Some(approval) = self.browser_approval.take() {
@@ -458,6 +469,19 @@ impl Core {
         self.magnify_requested = false;
     }
     pub fn cancel_prompt(&mut self) {
+        if self
+            .prompt
+            .as_ref()
+            .and_then(|p| p.request.as_ref())
+            .is_some_and(|r| {
+                matches!(
+                    r,
+                    Request::Delete(_) | Request::Archive { .. } | Request::BulkMatching(_)
+                )
+            })
+        {
+            self.bulk_action = None;
+        }
         if self
             .prompt
             .as_ref()

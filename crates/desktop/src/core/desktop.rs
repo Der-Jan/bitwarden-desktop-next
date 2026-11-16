@@ -402,11 +402,13 @@ impl Core {
             is_locked: !self.unlocked(),
             has_accounts: self.manager.has_users(),
             has_lockable_accounts: self.manager.has_unlocked_users(),
+            ..Default::default()
         }
     }
     pub fn menu_action(&mut self, action: MenuAction) {
         use MenuAction::*;
         match action {
+            TextEdit(_) => {}
             Quit => self.quit(),
             LockAllVaults => self.lock_all(),
             LockAccount(uid) => self.lock_user(uid),

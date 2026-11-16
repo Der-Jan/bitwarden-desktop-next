@@ -224,16 +224,30 @@ pub(super) async fn upload(
         .map(|(id, _)| id.clone())
         .collect();
     ids.sort();
+    // Reuse credentials and transport for this one upload pass. Keep expiry,
+    // session revocation and per-request transport checks on every dispatch.
+    let mut upload_authority: Option<refresh::Authorized> = None;
     for id in ids {
         session.ensure_unlocked()?;
-        let authority = match refresh::authorized(session, root.clone(), store.clone(), false).await
+        if !session.state.network_authorized.load(Ordering::SeqCst) {
+            report.problems.push(
+                "The server session has expired; sign in again. Local drafts are retained.".into(),
+            );
+            break;
+        }
+        if upload_authority
+            .as_ref()
+            .is_none_or(|a| a.credentials.expires_at <= chrono::Utc::now().timestamp() + 60)
         {
-            Ok(authority) => authority,
-            Err(error) => {
-                report.problems.push(error);
-                break;
+            match refresh::authorized(session, root.clone(), store.clone(), false).await {
+                Ok(authority) => upload_authority = Some(authority),
+                Err(error) => {
+                    report.problems.push(error);
+                    break;
+                }
             }
-        };
+        }
+        let authority = upload_authority.as_ref().unwrap();
         let snapshot = session
             .state
             .snapshot

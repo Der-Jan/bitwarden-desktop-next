@@ -38,7 +38,7 @@ pub fn description(mode: Option<UriMatchType>, default: Option<UriMatchType>) ->
             "Default: {}{}",
             LABELS[effective as usize],
             if default.is_some() {
-                " (organization)"
+                " (configured)"
             } else {
                 ""
             }
@@ -490,5 +490,79 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(2));
         assert!(report.ids.is_empty());
         assert!(report.invalid_rules > 0);
+    }
+}
+
+/// Options for an explicit batch update of URL rules; never changes URL text.
+#[derive(Clone)]
+pub struct BulkMatch {
+    pub mode: Option<UriMatchType>,
+    pub domain: String,
+    pub only_base_domain: bool,
+}
+impl Default for BulkMatch {
+    fn default() -> Self {
+        Self {
+            mode: Some(UriMatchType::Host),
+            domain: String::new(),
+            only_base_domain: true,
+        }
+    }
+}
+impl BulkMatch {
+    fn domain_host(&self) -> Result<Option<String>, String> {
+        let raw = self.domain.trim().trim_end_matches('.');
+        if raw.is_empty() {
+            return Ok(None);
+        }
+        let url = url::Url::parse(&format!("https://{raw}/"))
+            .map_err(|_| "Enter a domain without a scheme, path or port")?;
+        if url.path() != "/"
+            || url.query().is_some()
+            || url.fragment().is_some()
+            || url.port().is_some()
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return Err("Enter a domain without a scheme, path or port".into());
+        }
+        Ok(Some(url.host_str().ok_or("Enter a domain")?.to_owned()))
+    }
+    pub fn validate(&self) -> Result<(), String> {
+        self.domain_host().map(|_| ())
+    }
+    pub fn applies(
+        &self,
+        uri: &bitwarden_vault::LoginUriView,
+        default: Option<UriMatchType>,
+    ) -> bool {
+        let Some(raw) = uri.uri.as_deref().filter(|v| !v.trim().is_empty()) else {
+            return false;
+        };
+        if uri.r#match == self.mode {
+            return false;
+        }
+        if self.only_base_domain
+            && uri.r#match.or(default).unwrap_or(UriMatchType::Domain) != UriMatchType::Domain
+        {
+            return false;
+        }
+        match self.domain_host() {
+            Ok(None) => true,
+            Ok(Some(domain)) => {
+                let url =
+                    url::Url::parse(raw).or_else(|_| url::Url::parse(&format!("https://{raw}")));
+                url.ok()
+                    .filter(|url| matches!(url.scheme(), "https" | "http"))
+                    .and_then(|u| u.host_str().map(str::to_owned))
+                    .is_some_and(|host| {
+                        host == domain
+                            || host
+                                .strip_suffix(&domain)
+                                .is_some_and(|prefix| prefix.ends_with('.'))
+                    })
+            }
+            Err(_) => false,
+        }
     }
 }

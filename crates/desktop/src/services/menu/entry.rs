@@ -26,6 +26,12 @@ pub struct MenuState {
     pub is_locked: bool,
     pub has_accounts: bool,
     pub has_lockable_accounts: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub can_cut: bool,
+    pub can_copy: bool,
+    pub can_paste: bool,
+    pub can_select_all: bool,
 }
 
 impl Default for MenuState {
@@ -34,6 +40,12 @@ impl Default for MenuState {
             is_locked: true,
             has_accounts: false,
             has_lockable_accounts: false,
+            can_undo: false,
+            can_redo: false,
+            can_cut: false,
+            can_copy: false,
+            can_paste: false,
+            can_select_all: false,
         }
     }
 }
@@ -41,6 +53,12 @@ impl Default for MenuState {
 #[derive(Clone, Copy)]
 pub enum EnabledWhen {
     Always,
+    CanUndo,
+    CanRedo,
+    CanCut,
+    CanCopy,
+    CanPaste,
+    CanSelectAll,
     Unlocked,
     HasAccounts,
     HasLockable,
@@ -56,6 +74,12 @@ impl EnabledWhen {
     pub fn check(self, state: &MenuState) -> bool {
         match self {
             Self::Always => true,
+            Self::CanUndo => state.can_undo,
+            Self::CanRedo => state.can_redo,
+            Self::CanCut => state.can_cut,
+            Self::CanCopy => state.can_copy,
+            Self::CanPaste => state.can_paste,
+            Self::CanSelectAll => state.can_select_all,
             Self::Unlocked => !state.is_locked,
             Self::HasAccounts => state.has_accounts,
             Self::HasLockable => state.has_lockable_accounts,
@@ -66,8 +90,18 @@ impl EnabledWhen {
 
 // ── Actions ────────────────────────────────────────────────────────────────
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditCommand {
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MenuAction {
+    TextEdit(EditCommand),
     Quit,
     LockAllVaults,
     /// Lock a specific user's vault. Emitted by the File → Lock vault

@@ -80,18 +80,16 @@ pub fn menu_tree() -> MenuTree {
             item(fl!("menu-file-quit")).action(Quit),
         ]),
         section(fl!("menu-edit"), vec![
-            // Undo/Redo/Cut/Copy/Paste/Select-all: text widgets handle these
-            // via the keyboard already; menu wiring would need a focused-
-            // widget dispatcher we haven't built. Disabled placeholders for
-            // now — see docs/todo.md.
-            item(fl!("menu-edit-undo")).key(cmd('z')).when(Never),
-            item(fl!("menu-edit-redo")).key(cmd('y')).when(Never),
+            // Native keyboard shortcuts remain owned by focused TextEdits.
+            // Menu clicks use the same field commands via the frontend dispatcher.
+            item(fl!("menu-edit-undo")).key(cmd('z')).when(CanUndo).action(TextEdit(super::EditCommand::Undo)),
+            item(fl!("menu-edit-redo")).key(cmd('y')).when(CanRedo).action(TextEdit(super::EditCommand::Redo)),
             sep(),
-            item(fl!("menu-edit-cut")).key(cmd('x')).when(Never),
-            item(fl!("menu-edit-copy")).key(cmd('c')).when(Never),
-            item(fl!("menu-edit-paste")).key(cmd('v')).when(Never),
+            item(fl!("menu-edit-cut")).key(cmd('x')).when(CanCut).action(TextEdit(super::EditCommand::Cut)),
+            item(fl!("menu-edit-copy")).key(cmd('c')).when(CanCopy).action(TextEdit(super::EditCommand::Copy)),
+            item(fl!("menu-edit-paste")).key(cmd('v')).when(CanPaste).action(TextEdit(super::EditCommand::Paste)),
             sep(),
-            item(fl!("menu-edit-select-all")).key(cmd('a')).when(Never),
+            item(fl!("menu-edit-select-all")).key(cmd('a')).when(CanSelectAll).action(TextEdit(super::EditCommand::SelectAll)),
             sep(),
             item(fl!("menu-edit-copy-username"))
                 .key(cmd('u'))
@@ -209,7 +207,9 @@ fn find_in_entries(
             && entry.is_enabled(state)
             && let Some(action) = entry.action
         {
-            return Some(action);
+            if !matches!(action, MenuAction::TextEdit(_)) {
+                return Some(action);
+            }
         }
         // Dynamic submenu entries don't carry shortcuts (they're pure
         // click-to-act per-account rows), so only the static branch
@@ -238,6 +238,7 @@ mod tests {
             is_locked: false,
             has_accounts: true,
             has_lockable_accounts: true,
+            ..Default::default()
         }
     }
 
@@ -246,6 +247,7 @@ mod tests {
             is_locked: true,
             has_accounts: false,
             has_lockable_accounts: false,
+            ..Default::default()
         }
     }
 
@@ -254,6 +256,7 @@ mod tests {
             is_locked: true,
             has_accounts: true,
             has_lockable_accounts: false,
+            ..Default::default()
         }
     }
 
@@ -305,7 +308,7 @@ mod tests {
     #[test]
     fn never_gated_entries_never_fire() {
         let tree = menu_tree();
-        // Edit → Undo is `EnabledWhen::Never`. The shortcut must always
+        // Editing accelerators belong to TextEdit, even when the menu is enabled. They must always
         // return `None` so it falls through to focused text widgets.
         for state in [unlocked(), locked_no_accounts(), locked_with_accounts()] {
             assert_eq!(

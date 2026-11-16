@@ -175,7 +175,7 @@ impl Application {
                 let can_change_folder = self.core.can_change_item_folder();
                 let folders: Vec<_> = self.core.current_cache().map(|c| c.folders.iter().map(|f| (f.id, f.name.clone())).collect()).unwrap_or_default();
                 let data = serde_json::to_value(detail).unwrap_or(Value::Null);
-                let uri_default=self.core.active.and_then(|uid|self.core.manager.policy_rules_for(&uid).uri_default);
+                let uri_default=self.core.effective_uri_default();
                 let mut copy = None;
                 let mut edit = false;
                 let mut placement = false;
@@ -412,10 +412,7 @@ impl Application {
         let mut save = false;
         let mut cancel = false;
         let mut generate = false;
-        let uri_policy_default = self
-            .core
-            .active
-            .and_then(|uid| self.core.manager.policy_rules_for(&uid).uri_default);
+        let uri_policy_default = self.core.effective_uri_default();
         if let Some(editor) = self.core.editor.as_mut() {
             ui.add_enabled_ui(!editor.busy, |ui| {
                 ui.horizontal(|ui| {
@@ -699,13 +696,19 @@ pub(super) fn edit_field(
         let response = if sensitive {
             secret(ui, &mut text, "value", false)
         } else if key == "notes" {
-            ui.add(
+            ui.add(super::text_edit::edit(
                 egui::TextEdit::multiline(&mut text)
                     .desired_rows(5)
                     .desired_width(f32::INFINITY),
-            )
+                true,
+                false,
+            ))
         } else {
-            ui.add(egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY))
+            ui.add(super::text_edit::edit(
+                egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY),
+                true,
+                false,
+            ))
         };
         if response.changed() {
             data[key] = if text.is_empty()

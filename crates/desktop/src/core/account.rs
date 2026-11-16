@@ -290,7 +290,10 @@ impl Core {
                 Ok((items, folders)) => {
                     let all: Vec<_> = items.into_iter().map(Arc::new).collect();
                     let mut cache = VaultCache {
-                        sort_keys: services::vault_sort::prepare_keys(&all),
+                        sort_keys: services::vault_sort::prepare_keys_with_default(
+                            &all,
+                            core.effective_uri_default(),
+                        ),
                         all,
                         folders: folders
                             .into_iter()
@@ -336,6 +339,7 @@ impl Core {
                         .collect();
                     core.caches.insert(uid, cache);
                     core.refilter();
+                    core.advance_bulk_action();
                     if core.detail_open && core.detail.is_none() && core.detail_request.is_none() {
                         let readable = core.selected.filter(|id| {
                             core.current_cache().is_some_and(|cache| {
@@ -354,7 +358,12 @@ impl Core {
                         }
                     }
                 }
-                Err(e) => core.notify(e, true),
+                Err(e) => {
+                    core.stop_bulk_action(
+                        "Could not reload the vault; remaining entries were kept",
+                    );
+                    core.notify(e, true);
+                }
             },
         );
     }
@@ -378,14 +387,16 @@ impl Core {
             }
             if self.sync.get(&uid).is_some_and(|s| s.busy)
                 || (self.active == Some(uid)
-                    && (self.merge.as_ref().is_some_and(|m| {
-                        matches!(
-                            m.phase,
-                            super::merge::Phase::Loading
-                                | super::merge::Phase::Review
-                                | super::merge::Phase::Saving
-                        )
-                    }) || self.editor.is_some()
+                    && (self.bulk_action.as_ref().is_some_and(|b| !b.uploading)
+                        || self.merge.as_ref().is_some_and(|m| {
+                            matches!(
+                                m.phase,
+                                super::merge::Phase::Loading
+                                    | super::merge::Phase::Review
+                                    | super::merge::Phase::Saving
+                            )
+                        })
+                        || self.editor.is_some()
                         || self.detail_save.is_some()
                         || (self.folder_editor.is_some() || self.placement_editor.is_some())))
             {
@@ -448,14 +459,19 @@ impl Core {
         }
 
         if self.active == Some(uid)
-            && (self.merge.as_ref().is_some_and(|m| {
-                matches!(
-                    m.phase,
-                    super::merge::Phase::Loading
-                        | super::merge::Phase::Review
-                        | super::merge::Phase::Saving
-                )
-            }) || self.editor.is_some()
+            && (self
+                .bulk_action
+                .as_ref()
+                .is_some_and(|b| !(b.uploading && upload))
+                || self.merge.as_ref().is_some_and(|m| {
+                    matches!(
+                        m.phase,
+                        super::merge::Phase::Loading
+                            | super::merge::Phase::Review
+                            | super::merge::Phase::Saving
+                    )
+                })
+                || self.editor.is_some()
                 || (self.folder_editor.is_some() || self.placement_editor.is_some()))
         {
             if !quiet {

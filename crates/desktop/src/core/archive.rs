@@ -64,19 +64,27 @@ impl Core {
                 busy: true,
             },
         );
+        let delete_request = self.bulk_action.as_ref().map(|b| b.request);
+        let delete_revision = self
+            .bulk_action
+            .as_ref()
+            .and_then(|b| b.targets.get(b.completed))
+            .filter(|(id, _)| *id == cipher)
+            .map(|(_, revision)| *revision);
         let merge_request = expected.and_then(|_| self.merge.as_ref().map(|m| m.request));
         let primary = expected.and_then(|_| {
             self.merge
                 .as_ref()
                 .and_then(|m| m.primary_revision.map(|r| (m.ids[0], r)))
         });
-        self.events.spawn(async move { if let Some(expected)=expected { archive::change_state_expected(client,cipher,change,root,store,expected,primary.ok_or("Merge primary is not confirmed")?).await } else {archive::change_state(client,cipher,change,root,store).await} },move |core,result| {
+        self.events.spawn(async move { if let Some(expected)=expected { archive::change_state_expected(client,cipher,change,root,store,expected,primary.ok_or("Merge primary is not confirmed")?).await } else if let Some(revision)=delete_revision {archive::change_at_revision(client,cipher,root,store,revision,change).await} else {archive::change_state(client,cipher,change,root,store).await} },move |core,result| {
             let Some(state)=core.sync.get_mut(&uid) else {return;};
             if state.request!=id {return;}
             state.busy=false;
             match result {
                 Ok(outcome) if core.manager.accepts_session(&outcome.report.session)=> {
                     if merge_request.is_some() && core.merge.as_ref().map(|m|m.request)==merge_request {core.merge_trash_done(cipher,outcome.applied && outcome.report.problems.is_empty());}
+                    core.bulk_action_done(delete_request, cipher, outcome.applied && outcome.report.problems.is_empty());
                     core.caches.remove(&uid);
                     let error=outcome.report.problems.first().cloned();
                     core.sync.get_mut(&uid).unwrap().error=error.clone();
@@ -89,6 +97,7 @@ impl Core {
                 }
                 Ok(_)=>{},
                 Err(error)=> {
+                    core.bulk_action_done(delete_request, cipher, false);
                     if merge_request.is_some() && core.merge.as_ref().map(|m|m.request)==merge_request {core.merge_trash_done(cipher,false);}
                     core.sync.get_mut(&uid).unwrap().error=Some(error.clone());
                     if core.active==Some(uid) {core.notify(error,true);}

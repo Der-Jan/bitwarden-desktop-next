@@ -120,6 +120,67 @@ Service session and write/read cycle must succeed. Missing QCA must produce the
 specific plugin diagnostic; locked/denied storage and a missing key must produce
 distinct errors. Do not log or inspect real credentials during testing.
 
+### Webtop/KWallet startup activation
+
+On 2026-11-16, Webtop2 had an enrolled OS-unlock account and its encrypted
+unlock envelope, but its desktop bus had neither an owner nor an activatable
+service for `org.freedesktop.secrets`. KWallet 5 was installed and activatable
+as `org.kde.kwalletd5`; starting it exposed Secret Service on the same bus.
+The wallet collection remained locked, requiring the user's normal wallet prompt.
+
+For this existing KWallet installation, the persistent user-level repair was
+`~/.local/share/dbus-1/services/org.freedesktop.secrets.service`:
+
+```ini
+[D-BUS Service]
+Name=org.freedesktop.secrets
+Exec=/usr/bin/kwalletd5
+```
+
+Reload the user's D-Bus configuration (or start a new desktop session), then
+verify both name ownership and activation availability. Use this entry only
+when KWallet is the intended existing provider and no other Secret Service
+activation entry is configured. Do not overwrite an existing provider or start
+competing wallets. This repair was verified through service/collection metadata;
+no real credential values were retrieved or changed, and successful vault
+unlock still requires completing the locked wallet's prompt. Startup unlock is
+one attempt per app startup; use **Unlock with OS credential store** to retry
+after making the provider available. A cold-session acceptance check remains open.
+
+The client now also checks provider availability before OS credential-store
+operations on their existing blocking worker. If Secret Service is already owned
+or has an activation entry, it keeps that provider. Otherwise, in KDE sessions
+it activates the installed KWallet 5/6 D-Bus service (preferring the desktop's
+version) and waits briefly for Secret Service registration. An already running
+KWallet is allowed to finish registration without starting another version.
+Activation does not open a wallet, bypass its prompt, rewrite service files or
+retry credential writes/deletes. Only allowlisted activation failures are logged.
+The per-user entry above remains a workaround for older installed clients.
+Pure activation-selection regression cases cover existing/configured providers,
+KDE versions, absent wallets and other desktops; separate test builds remain
+opt-in under the local validation preference.
+
+Use the actual Ubuntu release binary for an isolated activation smoke check:
+
+```sh
+python3 tools/packaging/smoke-wallet-activation.py /path/to/bitwarden-desktop-next
+```
+
+This requires Xvfb, dbus-daemon, Python dbus and Python GObject bindings. It starts
+a private bus with synthetic provider services, uses a temporary application
+profile and its own virtual display, and triggers the normal startup orphan-key
+cleanup path using a random nonexistent credential reference. It checks delayed
+KWallet registration, an already configured Secret Service provider, bounded
+failure when KWallet never registers Secret Service, and no KWallet activation
+on other desktops. The mock rejects OpenSession without returning any secrets;
+the real desktop bus, real wallet and real profile are not used. This verifies
+provider activation rather than a successful vault unlock or native wallet prompt.
+
+On 2026-11-16, the Ubuntu 24.04 release build passed all four isolated scenarios
+in Webtop2 using its actual app executable. Package metadata and SHA-256 were
+verified. No separate Cargo test binaries were compiled. A cold real desktop
+session and the native wallet unlock prompt still require acceptance testing.
+
 Title typography uses `ui::typography::TITLE_SIZE` (18 logical pixels) for pages,
 panes and standard dialogs. egui native windows supply their own close controls;
 labels wrap within the available width. Review long translated titles at narrow

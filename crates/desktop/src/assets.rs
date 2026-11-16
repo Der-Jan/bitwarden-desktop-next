@@ -43,3 +43,63 @@ pub const TRAY_ICON: &[u8] = include_bytes!("../../../assets/tray/icon.ico");
 pub const TRAY_ICON: &[u8] = include_bytes!("../../../assets/tray/icon-template.png");
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 pub const TRAY_ICON: &[u8] = include_bytes!("../../../assets/tray/icon.png");
+
+// Embedded UI symbols: independent of installed fonts and Unicode coverage.
+pub const CHEVRON_RIGHT: (&str, &[u8]) = (
+    "bytes://ui-chevron-right.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const CHEVRON_DOWN: (&str, &[u8]) = (
+    "bytes://ui-chevron-down.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const SIDEBAR_EXPAND: (&str, &[u8]) = (
+    "bytes://ui-sidebar-expand.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7 M13 5l7 7-7 7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const SIDEBAR_COLLAPSE: (&str, &[u8]) = (
+    "bytes://ui-sidebar-collapse.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m11 5-7 7 7 7 M20 5l-7 7 7 7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const SORT_ASCENDING: (&str, &[u8]) = (
+    "bytes://ui-sort-ascending.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 20V4 M5 11l7-7 7 7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const SORT_DESCENDING: (&str, &[u8]) = (
+    "bytes://ui-sort-descending.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 4v16 M5 13l7 7 7-7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+
+// Original outlined item-type graphics; no installed icon font required.
+pub const ITEM_LOGIN: (&str, &[u8]) = (
+    "bytes://item-login.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-6 0 3-3"/></g></svg>"#,
+);
+pub const ITEM_CARD: (&str, &[u8]) = (
+    "bytes://item-card.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></g></svg>"#,
+);
+pub const ITEM_IDENTITY: (&str, &[u8]) = (
+    "bytes://item-identity.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="2"/><circle cx="12" cy="8" r="3"/><path d="M6 18c0-6 12-6 12 0M9 22v-2m6 2v-2"/></g></svg>"#,
+);
+pub const ITEM_NOTE: (&str, &[u8]) = (
+    "bytes://item-note.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h10l4 4v16H5zM15 2v5h4M8 11h8M8 15h8M8 19h5"/></g></svg>"#,
+);
+pub const ITEM_SSH: (&str, &[u8]) = (
+    "bytes://item-ssh.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 4 3-4 3m7 1h5"/></g></svg>"#,
+);
+pub const ITEM_BANK: (&str, &[u8]) = (
+    "bytes://item-bank.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m2 8 10-6 10 6H2m2 3v8m5-8v8m6-8v8m5-8v8M2 22h20M2 19h20"/></g></svg>"#,
+);
+pub const ITEM_LICENSE: (&str, &[u8]) = (
+    "bytes://item-license.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="7" cy="10" r="2"/><path d="M4 16c0-4 6-4 6 0m3-7h6m-6 4h6m-6 4h4"/></g></svg>"#,
+);
+pub const ITEM_PASSPORT: (&str, &[u8]) = (
+    "bytes://item-passport.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="10" r="5"/><ellipse cx="12" cy="10" rx="2" ry="5"/><path d="M7 10h10m-8 9h6"/></g></svg>"#,
+);
