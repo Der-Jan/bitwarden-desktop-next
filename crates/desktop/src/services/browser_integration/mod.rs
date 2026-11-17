@@ -2,6 +2,8 @@
 //! requires a current, account-bound approval or saved pairing. No OS biometrics here.
 mod legacy;
 mod registration;
+#[cfg(windows)]
+mod installed;
 mod sdk_ipc;
 mod server;
 mod trust;

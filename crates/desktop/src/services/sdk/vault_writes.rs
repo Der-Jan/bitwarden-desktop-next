@@ -334,11 +334,27 @@ pub(super) async fn upload(
                     .network_authorized
                     .store(false, Ordering::SeqCst);
             }
-            report.problems.push(match status {
-                400 | 409 => "The server rejected an update, possibly because the item changed. Your draft is retained. Synchronize again to load the current server version.",
-                401 | 403 => "The server refused the update. Sign in again or check your permissions; your draft is retained.",
-                _ => "The server did not confirm the update. Your draft is retained; synchronize again before reviewing or retrying.",
-            }.into());
+            let operation = if draft.created && draft.cipher.organization_id.is_some() {
+                "Creating the item in the organization vault failed"
+            } else if draft.created {
+                "Creating the item failed"
+            } else {
+                "Updating the item failed"
+            };
+            let detail = match status {
+                400 | 409 => {
+                    "The server rejected an update, possibly because the item changed. Your draft is retained. Synchronize again to load the current server version."
+                }
+                401 | 403 => {
+                    "The server refused the update. Sign in again or check your permissions; your draft is retained."
+                }
+                _ => {
+                    "The server did not confirm the update. Your draft is retained; synchronize again before reviewing or retrying."
+                }
+            };
+            report
+                .problems
+                .push(format!("{operation} (HTTP {status}). {detail}"));
             // No blind token-refresh retry of a mutation. The next sync reconciles it.
             break;
         }
@@ -375,7 +391,17 @@ pub(super) async fn upload(
             return Err("Missing original server entry".into());
         }
         let mut model = model;
-        if model.collection_ids.is_none() {
+        // Organization create can return a summary with an empty collection
+        // list. The SDK's create flow restores the requested collections after
+        // acknowledgement; otherwise the new item vanishes from collection views.
+        if model.collection_ids.is_none()
+            || (draft.created
+                && draft.cipher.organization_id.is_some()
+                && model
+                    .collection_ids
+                    .as_ref()
+                    .is_some_and(|ids| ids.is_empty()))
+        {
             model.collection_ids = Some(
                 draft
                     .cipher
@@ -390,6 +416,16 @@ pub(super) async fn upload(
         if confirmed.id.is_none()
             || (!draft.created && confirmed.id != draft.cipher.id)
             || !same_content(&confirmed, &draft.cipher)?
+            || (draft.created
+                && confirmed
+                    .collection_ids
+                    .iter()
+                    .collect::<std::collections::HashSet<_>>()
+                    != draft
+                        .cipher
+                        .collection_ids
+                        .iter()
+                        .collect::<std::collections::HashSet<_>>())
         {
             report.problems.push("The returned item does not match the update. Synchronize again; your draft is retained.".into());
             break;

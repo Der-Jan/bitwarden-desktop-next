@@ -468,10 +468,13 @@ impl Application {
                                 });
                             if org != previous_org {
                                 editor.data["organizationId"] = json!(org);
-                                editor.data["collectionIds"] = json!([]);
+                                let writable: Vec<_> = collections.iter().filter(|c| Some(c.organization_id.to_string()) == org && !c.read_only && !c.hide_passwords).collect();
+                                editor.data["collectionIds"] = if writable.len() == 1 { json!([writable[0].id]) } else { json!([]) };
                             }
                             if let Some(org) = org {
-                                ui.collapsing("Collections", |ui| {
+                                egui::CollapsingHeader::new("Collections (required)")
+                                    .id_salt(("item-collections", &org))
+                                    .default_open(editor.source.is_none()).show(ui, |ui| {
                                     let mut ids = editor.data["collectionIds"]
                                         .as_array()
                                         .cloned()
@@ -499,6 +502,7 @@ impl Application {
                                             }
                                         }
                                     }
+                                    if ids.is_empty() { ui.colored_label(ui.visuals().error_fg_color, "Select a writable collection to create this item in the selected vault."); }
                                     editor.data["collectionIds"] = json!(ids);
                                 });
                             }

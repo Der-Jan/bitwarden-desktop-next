@@ -149,6 +149,9 @@ impl SessionClient {
         if view.attachments.as_ref().is_some_and(|v| !v.is_empty()) || view.partial {
             return Err("Save the new entry before attaching files".into());
         }
+        if view.organization_id.is_some() && view.collection_ids.is_empty() {
+            return Err("Choose at least one writable collection in the selected vault.".into());
+        }
         view.id = Some(CipherId::new_v4());
         view.key = None;
         view.edit = true;

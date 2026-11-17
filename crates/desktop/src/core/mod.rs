@@ -13,6 +13,7 @@ pub mod model;
 mod os_unlock;
 mod placement;
 mod profile;
+pub use profile::ProfileFiles;
 mod proxy;
 #[cfg(test)]
 mod tests;
@@ -155,6 +156,9 @@ pub struct Core {
     pub profiles: Option<ProfileStore>,
     pub profile: Option<services::accounts::profile::ServerProfile>,
     pub profile_request: Option<uuid::Uuid>,
+    pub profile_files: ProfileFiles,
+    pub certificate_pick: Option<uuid::Uuid>,
+    pub server_saved: Option<uuid::Uuid>,
     pub profile_busy: bool,
     pub profile_error: Option<String>,
     pub prompt: Option<Prompt>,
@@ -262,6 +266,9 @@ impl Core {
             profiles: None,
             profile: None,
             profile_request: None,
+            profile_files: ProfileFiles::default(),
+            certificate_pick: None,
+            server_saved: None,
             profile_busy: false,
             profile_error: None,
             prompt: None,

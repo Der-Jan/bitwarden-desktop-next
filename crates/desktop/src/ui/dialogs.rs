@@ -290,9 +290,14 @@ impl Application {
                         ui.heading("Proxy configuration (read only)");
                         if let Some(broker)=app.core.proxy_broker() {
                             let rows=broker.rows();
-                            if rows.is_empty(){ui.weak("No proxy environment variables were set at startup.");}
+                            if rows.is_empty(){ui.weak("Direct connection; no proxy configured.");}
                             for (name,value) in rows {ui.horizontal_wrapped(|ui|{ui.strong(name);ui.label(value);});}
-                            ui.weak("HTTPS traffic uses HTTPS_PROXY, then ALL_PROXY, with NO_PROXY bypass rules. Lowercase variants are also read. Restart to apply environment changes. Desktop proxy settings, PAC and SOCKS are not used.");
+                            if cfg!(windows) {
+                                ui.weak("Uses your Windows Internet Settings, including proxy exceptions, setup scripts and automatic detection. Environment proxy variables are ignored. Restart the app after changing Internet Settings.");
+                                if ui.button("Open Windows proxy settings").clicked() { let _ = open::that("ms-settings:network-proxy"); }
+                            } else {
+                                ui.weak("HTTPS traffic uses HTTPS_PROXY, then ALL_PROXY, with NO_PROXY bypass rules. Lowercase variants are also read. Restart to apply environment changes.");
+                            }
                             if broker.address().is_some() {
                                 ui.horizontal(|ui| {
                                     if ui.button("Authenticate proxy…").clicked(){broker.request_auth();}
@@ -326,7 +331,7 @@ impl Application {
                         }
                         if app.core.autostart_busy { ui.spinner(); }
                         if let Some(error) = &app.core.autostart_error { ui.colored_label(ui.visuals().error_fg_color, error); }
-                        ui.weak("Opens the app after desktop login using your existing unlock settings. No tray support is required. Proxy settings must be available in the desktop session environment.");
+                        ui.weak("Opens the app after desktop login using your existing unlock settings. No tray support is required. The app uses your platform's proxy settings.");
                         ui.separator();
                         ui.heading(super::labels::text("Security"));
                         if let Some(uid) = app.core.active {
@@ -412,15 +417,22 @@ impl Application {
                         ui.heading(super::labels::text("Browser integration"));
                         changed |= ui.checkbox(&mut app.core.settings.browser_integration, "Allow browser unlock from this desktop app").changed();
                         ui.weak("An unlocked desktop vault is required. Pair a browser once to allow future unlocks.");
+                        if !cfg!(target_os="linux") { ui.weak("Browser unlock is not yet available on this platform."); }
                         ui.label(app.core.browser.status());
+                        if app.installed_browsers.is_empty() { ui.weak("No supported browser detected on this computer."); }
                         egui::ComboBox::from_id_salt("browser-registration")
-                            .selected_text(app.browser_choice.label()).show_ui(ui, |ui| {
-                                for browser in services::browser_integration::Browser::ALL {
+                            .selected_text(if app.installed_browsers.is_empty() { "No browser installed" } else { app.browser_choice.label() }).show_ui(ui, |ui| {
+                                for &browser in &app.installed_browsers {
                                     ui.selectable_value(&mut app.browser_choice, browser, browser.label());
                                 }
                             });
+                        if ui.small_button("Refresh browser list").clicked() {
+                            app.installed_browsers = services::browser_integration::Browser::installed();
+                            if !app.installed_browsers.contains(&app.browser_choice)
+                                && let Some(browser) = app.installed_browsers.first() { app.browser_choice = *browser; }
+                        }
                         ui.add_enabled_ui(!app.core.browser_registration_busy, |ui| {
-                            if ui.add_enabled(app.core.settings.browser_integration, egui::Button::new("Register selected browser")).clicked() { app.core.register_browser(app.browser_choice); }
+                            if ui.add_enabled(cfg!(target_os="linux") && !app.installed_browsers.is_empty() && app.core.settings.browser_integration, egui::Button::new("Register selected browser")).clicked() { app.core.register_browser(app.browser_choice); }
                             if ui.button("Restore previous browser registration").clicked() { app.core.restore_browser_registration(); }
                             let count = app.core.browser.permanent_approvals();
                             if ui.add_enabled(count > 0, egui::Button::new(format!("Forget saved approvals ({count})"))).clicked() { app.core.revoke_browser_approvals(); }

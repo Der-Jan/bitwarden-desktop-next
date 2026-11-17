@@ -601,6 +601,43 @@ impl Core {
         self.detail_open = true;
         let now = chrono::Utc::now();
         let mut value = serde_json::json!({"type":kind,"name":"","collectionIds":[],"partial":false,"favorite":false,"reprompt":0,"organizationUseTotp":false,"edit":true,"viewPassword":true,"creationDate":now,"revisionDate":now});
+        let chosen_collection = match self.filter.collection {
+            CollectionFilter::Collection(id) => self
+                .current_cache()
+                .and_then(|cache| {
+                    cache
+                        .collections
+                        .iter()
+                        .find(|c| c.id == id && !c.read_only && !c.hide_passwords)
+                })
+                .cloned(),
+            _ => None,
+        };
+        let organization = match self.filter.scope {
+            VaultScope::Organization(id) => Some(id),
+            VaultScope::All => chosen_collection.as_ref().map(|c| c.organization_id),
+            VaultScope::Personal => None,
+        };
+        if let Some(org) = organization {
+            value["organizationId"] = serde_json::json!(org);
+            let writable: Vec<_> = self
+                .current_cache()
+                .into_iter()
+                .flat_map(|cache| &cache.collections)
+                .filter(|c| c.organization_id == org && !c.read_only && !c.hide_passwords)
+                .collect();
+            let selected = chosen_collection
+                .as_ref()
+                .filter(|c| c.organization_id == org)
+                .map(|c| c.id)
+                .or_else(|| (writable.len() == 1).then(|| writable[0].id));
+            if let Some(id) = selected {
+                value["collectionIds"] = serde_json::json!([id]);
+            }
+        }
+        if let FolderFilter::Folder(id) = self.filter.folder {
+            value["folderId"] = serde_json::json!(id);
+        }
         let field = match kind {
             CipherType::Login => "login",
             CipherType::SecureNote => "secureNote",
@@ -635,6 +672,16 @@ impl Core {
             return;
         }
         match editor.cipher() {
+            Ok(view)
+                if view.id.is_none()
+                    && view.organization_id.is_some()
+                    && view.collection_ids.is_empty() =>
+            {
+                self.notify(
+                    "Choose at least one writable collection in the selected vault.",
+                    true,
+                )
+            }
             Ok(view) if !view.name.trim().is_empty() => self.request(Request::Save(Box::new(view))),
             Ok(_) => self.notify("Enter an item name", true),
             Err(e) => self.notify(e, true),

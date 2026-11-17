@@ -20,7 +20,7 @@ pub struct Transport {
     epoch: Arc<AtomicU64>,
     source: ProfileStore,
     notifications: bool,
-    live: Arc<Mutex<(u64, Client)>>,
+    live: Arc<Mutex<(u64, Option<String>, Client)>>,
 }
 impl Transport {
     /// Call on a blocking worker: loading a private key may require OS credential-store unlock.
@@ -38,6 +38,17 @@ impl Transport {
         store: &ProfileStore,
         profile: ServerProfile,
         notifications: bool,
+    ) -> Result<Self, String> {
+        let route = store
+            .proxy
+            .route(&Url::parse(&profile.base).map_err(|_| "Invalid saved endpoint")?)?;
+        Self::build_routed(store, profile, notifications, route)
+    }
+    fn build_routed(
+        store: &ProfileStore,
+        profile: ServerProfile,
+        notifications: bool,
+        route: super::proxy::Route,
     ) -> Result<Self, String> {
         let epoch = store.epoch(profile.id)?;
         let mut headers = reqwest_account::header::HeaderMap::new();
@@ -77,13 +88,13 @@ impl Transport {
                 );
             }
         }
-        let (builder, proxy_version) = store.proxy.configure(builder)?;
+        let (builder, proxy_version) = store.proxy.configure_route(builder, &route)?;
         let client = builder
             .build()
             .map_err(|_| "Could not construct secure account transport")?;
         let t = Self {
             profile,
-            live: Arc::new(Mutex::new((proxy_version, client.clone()))),
+            live: Arc::new(Mutex::new((proxy_version, route.key(), client.clone()))),
             client,
             epoch,
             source: store.clone(),
@@ -104,34 +115,50 @@ impl Transport {
     pub fn proxy_version(&self) -> u64 {
         self.source.proxy.version()
     }
-    async fn execution_client(&self) -> Result<(u64, Client), String> {
+    async fn execution_client(&self, url: &Url) -> Result<(u64, Client, Option<String>), String> {
+        #[cfg(windows)]
+        let route = {
+            let broker = self.source.proxy.clone();
+            let url = url.clone();
+            tokio::task::spawn_blocking(move || broker.route(&url))
+                .await
+                .map_err(|_| "Could not read Windows proxy settings")??
+        };
+        #[cfg(not(windows))]
+        let route = self.source.proxy.route(url)?;
         for _ in 0..3 {
             let version = self.source.proxy.version();
             let cached = self.live.lock().unwrap().clone();
-            if cached.0 == version {
-                return Ok(cached);
+            if cached.0 == version && cached.1 == route.key() {
+                return Ok((cached.0, cached.2, cached.1));
             }
             let store = self.source.clone();
             let profile = self.profile.clone();
             let notifications = self.notifications;
-            let fresh =
-                tokio::task::spawn_blocking(move || Self::build(&store, profile, notifications))
-                    .await
-                    .map_err(|_| "Could not refresh proxy transport")??;
+            let route = route.clone();
+            let fresh = tokio::task::spawn_blocking(move || {
+                Self::build_routed(&store, profile, notifications, route)
+            })
+            .await
+            .map_err(|_| "Could not refresh proxy transport")??;
             let next = fresh.live.lock().unwrap().clone();
             if next.0 == self.source.proxy.version() {
                 *self.live.lock().unwrap() = next.clone();
-                return Ok(next);
+                return Ok((next.0, next.2, next.1));
             }
         }
         Err("Proxy authentication changed; retry with the current credentials".into())
     }
     pub async fn execute(&self, request: reqwest_account::Request) -> Result<Response, String> {
         self.check(request.url())?;
-        let (version, client) = self.execution_client().await?;
+        let (version, client, proxy_address) = self.execution_client(request.url()).await?;
         self.check(request.url())?;
         let response = client.execute(request).await.map_err(|error| {
-            if self.source.proxy.authentication_error(&error, version) {
+            if self
+                .source
+                .proxy
+                .authentication_error_at(&error, version, proxy_address)
+            {
                 super::proxy::AUTH_REQUIRED.into()
             } else {
                 connection_failure(&error)

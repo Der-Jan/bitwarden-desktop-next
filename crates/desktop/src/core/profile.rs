@@ -5,6 +5,13 @@ use services::accounts::{
     storage::read_bounded,
     transport::Transport,
 };
+#[derive(Clone, Default)]
+pub struct ProfileFiles {
+    pub certificate: Option<std::path::PathBuf>,
+    pub ca: Option<std::path::PathBuf>,
+    pub remove_certificate: bool,
+    pub remove_ca: bool,
+}
 impl Core {
     pub(super) fn restore_profile(&mut self, store: &ProfileStore) {
         match store.selected_login_profile() {
@@ -90,19 +97,25 @@ impl Core {
             Err(e) => self.profile_error = Some(e),
         }
     }
-    pub fn save_server(&mut self, base: String, allowed: String) {
+    pub fn save_server(
+        &mut self,
+        base: String,
+        allowed: String,
+        files: ProfileFiles,
+        password: Zeroizing<String>,
+    ) -> Option<(uuid::Uuid, u64)> {
         if self.profile_busy {
-            return;
+            return None;
         }
         let Some(store) = self.profiles.clone() else {
             self.ensure_profiles();
-            return;
+            return None;
         };
         let mut profile = match ServerProfile::new(base.trim()) {
             Ok(v) => v,
             Err(e) => {
                 self.profile_error = Some(e);
-                return;
+                return None;
             }
         };
         let previous = self.profile.as_ref().filter(|old| {
@@ -116,6 +129,7 @@ impl Core {
         let expected = previous.map(|p| p.revision);
         if let Some(old) = previous {
             profile.id = old.id;
+            profile.revision = old.revision;
             profile.name = old.name.clone();
             profile.certificate = old.certificate.clone();
             profile.server_ca_pem = old.server_ca_pem.clone();
@@ -130,25 +144,42 @@ impl Core {
                 }
                 Err(e) => {
                     self.profile_error = Some(e);
-                    return;
+                    return None;
                 }
             }
         }
+        if files.remove_certificate {
+            profile.certificate = None;
+        }
+        if files.remove_ca {
+            profile.server_ca_pem = None;
+        }
+        let request = uuid::Uuid::new_v4();
+        self.profile_error = None;
         self.cancel_login();
         self.profile_busy = true;
         self.events.spawn(
             tokio::task::spawn_blocking(move || {
-                let saved = store.save(profile, expected)?;
+                if let Some(path) = files.ca {
+                    let pem = read_bounded(&path, 1024 * 1024)?;
+                    profile.server_ca_pem = Some(certificate::validate_ca(&pem)?);
+                }
+                let saved = match files.certificate {
+                    Some(path) => certificate::import(&store, profile, &path, password)?,
+                    None => store.save(profile, expected)?,
+                };
                 if !saved.account_bound {
                     store.select_login_profile(saved.id)?;
                 }
                 Ok::<_, String>(saved)
             }),
-            |core, result| {
+            move |core, result| {
                 core.profile_busy = false;
                 match result {
                     Ok(Ok(p)) => {
                         core.profile = Some(p);
+                        core.server_saved = Some(request);
+                        core.profile_files = ProfileFiles::default();
                         core.profile_error = None;
                         core.refresh_agent();
                         core.notify("Server settings saved", false)
@@ -158,6 +189,7 @@ impl Core {
                 }
             },
         );
+        Some((request, self.clear_epoch))
     }
     pub fn import_certificate(&mut self, path: std::path::PathBuf, password: Zeroizing<String>) {
         if self.profile_busy {
@@ -294,38 +326,62 @@ impl Core {
     }
 }
 impl Core {
-    pub fn pick_certificate(&self, password: Zeroizing<String>) {
+    pub fn pick_certificate(&mut self) {
+        if self.certificate_pick.is_some() || self.profile_busy {
+            return;
+        }
         let profile = self.profile.as_ref().map(|p| (p.id, p.revision));
+        let request = uuid::Uuid::new_v4();
+        self.certificate_pick = Some(request);
         self.events.spawn(
             async {
                 rfd::AsyncFileDialog::new()
-                    .add_filter("PKCS#12", &["p12", "pfx"])
+                    .set_title("Choose a client certificate")
+                    .add_filter("Client certificate (.p12, .pfx)", &["p12", "pfx"])
                     .pick_file()
                     .await
             },
             move |core, file| {
+                if core.certificate_pick != Some(request) {
+                    return;
+                }
+                core.certificate_pick = None;
                 if core.profile.as_ref().map(|p| (p.id, p.revision)) == profile
                     && let Some(file) = file
                 {
-                    core.import_certificate(file.path().into(), password);
+                    core.profile_files.certificate = Some(file.path().into());
+                    core.profile_files.remove_certificate = false;
+                    core.profile_error = None;
                 }
             },
         );
     }
-    pub fn pick_ca(&self) {
+    pub fn pick_ca(&mut self) {
+        if self.certificate_pick.is_some() || self.profile_busy {
+            return;
+        }
         let profile = self.profile.as_ref().map(|p| (p.id, p.revision));
+        let request = uuid::Uuid::new_v4();
+        self.certificate_pick = Some(request);
         self.events.spawn(
             async {
                 rfd::AsyncFileDialog::new()
+                    .set_title("Choose a private server CA")
                     .add_filter("CA certificate", &["pem", "crt"])
                     .pick_file()
                     .await
             },
             move |core, file| {
+                if core.certificate_pick != Some(request) {
+                    return;
+                }
+                core.certificate_pick = None;
                 if core.profile.as_ref().map(|p| (p.id, p.revision)) == profile
                     && let Some(file) = file
                 {
-                    core.import_ca(file.path().into());
+                    core.profile_files.ca = Some(file.path().into());
+                    core.profile_files.remove_ca = false;
+                    core.profile_error = None;
                 }
             },
         );

@@ -1165,6 +1165,7 @@ dependencies = [
  "tray-icon",
  "url",
  "uuid",
+ "windows-sys 0.59.0",
  "windows-sys 0.61.2",
  "winit",
  "zbus 5.19.0",

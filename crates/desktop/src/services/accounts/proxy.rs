@@ -5,7 +5,12 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+mod routing;
+#[cfg(windows)]
+mod windows;
+
 pub const AUTH_REQUIRED: &str = "The proxy requires authentication. Enter proxy credentials, then retry sign-in or synchronize. Writes are not retried automatically.";
+#[derive(Clone)]
 struct Endpoint {
     raw: Zeroizing<String>,
     display: String,
@@ -36,7 +41,19 @@ impl Endpoint {
         })
     }
 }
+#[derive(Clone)]
+pub(super) struct Route {
+    endpoint: Option<Endpoint>,
+    bypass: Zeroizing<String>,
+}
+impl Route {
+    pub(super) fn key(&self) -> Option<String> {
+        self.endpoint.as_ref().map(|e| e.display.clone())
+    }
+}
 struct Config {
+    #[cfg(windows)]
+    system: Option<Arc<windows::Settings>>,
     rows: Vec<(String, String)>,
     endpoint: Option<Endpoint>,
     invalid: bool,
@@ -44,7 +61,36 @@ struct Config {
 }
 impl Config {
     fn environment() -> Self {
-        Self::from_get(|key| std::env::var(key).ok())
+        #[cfg(windows)]
+        {
+            return Self::system();
+        }
+        #[cfg(not(windows))]
+        {
+            Self::from_get(|key| std::env::var(key).ok())
+        }
+    }
+    #[cfg(windows)]
+    fn system() -> Self {
+        match windows::Settings::load() {
+            Ok(settings) => Self {
+                rows: settings.rows(),
+                system: Some(Arc::new(settings)),
+                endpoint: None,
+                invalid: false,
+                bypass: Zeroizing::default(),
+            },
+            Err(_) => Self {
+                rows: vec![(
+                    "Windows Internet Settings".into(),
+                    "Could not read system proxy settings".into(),
+                )],
+                system: None,
+                endpoint: None,
+                invalid: true,
+                bypass: Zeroizing::default(),
+            },
+        }
     }
     fn from_get(get: impl Fn(&str) -> Option<String>) -> Self {
         let value = |upper: &str, lower: &str| {
@@ -90,6 +136,8 @@ impl Config {
             rows.push((name, redacted));
         }
         Self {
+            #[cfg(windows)]
+            system: None,
             rows,
             endpoint,
             invalid,
@@ -104,10 +152,12 @@ pub struct Challenge {
     pub rejected: bool,
 }
 struct Credentials {
+    address: String,
     username: Zeroizing<String>,
     password: Zeroizing<String>,
 }
 struct State {
+    address: Option<String>,
     version: u64,
     credentials: Option<Credentials>,
     pending: Option<Challenge>,
@@ -128,6 +178,7 @@ impl Broker {
         Self(Arc::new(Inner {
             config,
             state: Mutex::new(State {
+                address: None,
                 version: 0,
                 credentials: None,
                 pending: None,
@@ -140,7 +191,13 @@ impl Broker {
         self.0.config.rows.clone()
     }
     pub fn address(&self) -> Option<String> {
-        self.0.config.endpoint.as_ref().map(|e| e.display.clone())
+        self.0
+            .state
+            .lock()
+            .unwrap()
+            .address
+            .clone()
+            .or_else(|| self.0.config.endpoint.as_ref().map(|e| e.display.clone()))
     }
     pub fn version(&self) -> u64 {
         self.0.state.lock().unwrap().version
@@ -187,7 +244,10 @@ impl Broker {
         self.queue(None, true);
     }
     fn queue(&self, version: Option<u64>, manual: bool) {
-        let Some(address) = self.address() else {
+        self.queue_at(version, manual, self.address());
+    }
+    fn queue_at(&self, version: Option<u64>, manual: bool, address: Option<String>) {
+        let Some(address) = address else {
             return;
         };
         let mut state = self.0.state.lock().unwrap();
@@ -197,7 +257,10 @@ impl Broker {
         {
             return;
         }
-        let rejected = state.credentials.take().is_some();
+        let rejected = state
+            .credentials
+            .take()
+            .is_some_and(|c| c.address == address);
         state.version += 1;
         state.pending = Some(Challenge {
             id: Uuid::new_v4(),
@@ -226,7 +289,12 @@ impl Broker {
         if !state.pending.as_ref().is_some_and(|p| p.id == id) {
             return Err("The proxy authentication request is no longer current".into());
         }
-        state.credentials = Some(Credentials { username, password });
+        let address = state.pending.as_ref().unwrap().address.clone();
+        state.credentials = Some(Credentials {
+            address,
+            username,
+            password,
+        });
         state.pending = None;
         state.suppressed = false;
         state.version += 1;
@@ -234,17 +302,45 @@ impl Broker {
         self.wake();
         Ok(())
     }
+    pub(super) fn route(&self, url: &url::Url) -> Result<Route, String> {
+        if self.0.config.invalid {
+            return Err(
+                "Could not read a valid proxy configuration. Check your system proxy settings."
+                    .into(),
+            );
+        }
+        #[cfg(windows)]
+        if let Some(settings) = &self.0.config.system {
+            return settings.resolve(url);
+        }
+        let _ = url;
+        Ok(Route {
+            endpoint: self.0.config.endpoint.clone(),
+            bypass: self.0.config.bypass.clone(),
+        })
+    }
     pub fn configure(&self, builder: ClientBuilder) -> Result<(ClientBuilder, u64), String> {
+        let route = self.route(&url::Url::parse("https://localhost/").unwrap())?;
+        self.configure_route(builder, &route)
+    }
+    pub(super) fn configure_route(
+        &self,
+        builder: ClientBuilder,
+        route: &Route,
+    ) -> Result<(ClientBuilder, u64), String> {
         if self.0.config.invalid {
             return Err("The configured HTTPS proxy is invalid or unsupported; HTTP/HTTPS proxies are supported".into());
         }
-        let state = self.0.state.lock().unwrap();
+        let mut state = self.0.state.lock().unwrap();
         let mut builder = builder.no_proxy();
-        if let Some(endpoint) = &self.0.config.endpoint {
+        state.address = route.key();
+        if let Some(endpoint) = &route.endpoint {
             let mut proxy = Proxy::https(endpoint.raw.as_str())
                 .map_err(|_| "Invalid proxy configuration")?
-                .no_proxy(reqwest_account::NoProxy::from_string(&self.0.config.bypass));
-            if let Some(credentials) = &state.credentials {
+                .no_proxy(reqwest_account::NoProxy::from_string(&route.bypass));
+            if let Some(credentials) = &state.credentials
+                && credentials.address == endpoint.display
+            {
                 proxy = proxy.basic_auth(&credentials.username, &credentials.password);
             }
             builder = builder.proxy(proxy);
@@ -256,6 +352,14 @@ impl Broker {
         error: &(dyn std::error::Error + 'static),
         version: u64,
     ) -> bool {
+        self.authentication_error_at(error, version, self.address())
+    }
+    pub(super) fn authentication_error_at(
+        &self,
+        error: &(dyn std::error::Error + 'static),
+        version: u64,
+        address: Option<String>,
+    ) -> bool {
         // hyper-util's TunnelError is not re-exported. Compare only its exact
         // pinned, static 407 diagnostic; never print/return raw errors or URLs.
         let mut source = Some(error);
@@ -264,7 +368,7 @@ impl Broker {
                 error.to_string().as_str(),
                 "proxy authorization required" | "tunnel error: proxy authorization required"
             ) {
-                self.queue(Some(version), false);
+                self.queue_at(Some(version), false, address);
                 return true;
             }
             if let Some(io) = error.downcast_ref::<std::io::Error>()

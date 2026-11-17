@@ -206,9 +206,21 @@ impl Application {
         if !self.profile_open {
             return;
         }
+        if self.profile_save.is_some() && self.profile_save.map(|p| p.0) == self.core.server_saved {
+            self.profile_save = None;
+            self.profile_open = false;
+            self.certificate_password = Zeroizing::default();
+            return;
+        }
         self.core.ensure_profiles();
         let revision = self.core.profile.as_ref().map(|p| (p.id, p.revision));
         if self.profile_loaded != revision {
+            if self.profile_loaded.map(|p| p.0) != revision.map(|p| p.0) {
+                self.certificate_password = Zeroizing::default();
+                self.core.profile_files = Default::default();
+                self.core.certificate_pick = None;
+                self.profile_save = None;
+            }
             self.profile_loaded = revision;
             self.profile_base = self
                 .core
@@ -284,7 +296,7 @@ impl Application {
                 });
                 ui.label("Server URL (HTTPS)");
                 ui.add_enabled(
-                    !bound,
+                    !bound && !self.core.profile_busy,
                     super::text_edit::edit(
                         egui::TextEdit::singleline(&mut self.profile_base),
                         false,
@@ -292,30 +304,16 @@ impl Application {
                     ),
                 );
                 ui.label("Additional allowed HTTPS origins (one per line)");
-                ui.add(super::text_edit::edit(
-                    egui::TextEdit::multiline(&mut self.profile_allowed).desired_rows(2),
-                    false,
-                    false,
+                ui.add_enabled(!self.core.profile_busy, super::text_edit::edit(
+                    egui::TextEdit::multiline(&mut self.profile_allowed).desired_rows(2), false, false,
                 ));
                 ui.add_enabled_ui(!self.core.profile_busy, |ui| {
-                    ui.horizontal(|ui| {
-                        if ui.button("Save server").clicked() {
-                            self.core.save_server(
-                                self.profile_base.clone(),
-                                self.profile_allowed.clone(),
-                            );
-                        }
-                        if ui.button("Test connection").clicked() {
-                            self.core.probe_server();
-                        }
-                    });
-                    ui.separator();
                     ui.strong("Client certificate (mTLS)");
                     if let Some(cert) = self
                         .core
                         .profile
                         .as_ref()
-                        .and_then(|p| p.certificate.as_ref())
+                        .and_then(|p| p.certificate.as_ref()).filter(|_| !self.core.profile_files.remove_certificate)
                     {
                         ui.label(&cert.subject);
                         ui.small(format!("SHA-256: {}", cert.fingerprint));
@@ -326,20 +324,38 @@ impl Application {
                             ui.colored_label(egui::Color32::RED, error);
                         }
                         if ui.button("Remove client certificate").clicked() {
-                            self.core.remove_certificate(false);
+                            self.core.profile_files.remove_certificate = true;
+                            self.core.profile_files.certificate = None;
+                            self.certificate_password = Zeroizing::default();
                         }
                     } else {
-                        ui.weak("No client certificate configured");
+                        ui.weak(if self.core.profile_files.remove_certificate { "Client certificate will be removed when you save." } else { "No client certificate configured" });
                     }
-                    ui.label("PKCS#12 password");
-                    secret(ui, &mut self.certificate_password, "pkcs12-password", false);
-                    if ui.button("Import .p12 / .pfx…").clicked() {
-                        self.core
-                            .pick_certificate(std::mem::take(&mut self.certificate_password));
+                    ui.horizontal(|ui| {
+                        let caption = if self.core.profile_files.certificate.is_some() { "Choose another certificate…" } else { "Choose .p12 / .pfx certificate…" };
+                        if ui.add_enabled(self.core.certificate_pick.is_none(), egui::Button::new(caption)).clicked() {
+                            self.core.pick_certificate();
+                        }
+                        if self.core.certificate_pick.is_some() { ui.spinner(); }
+                    });
+                    if let Some(path) = &self.core.profile_files.certificate {
+                        ui.label(format!("Selected: {}", path.file_name().unwrap_or_default().to_string_lossy()));
+                        ui.label("Certificate password");
+                        secret(ui, &mut self.certificate_password, "pkcs12-password", false);
+                        ui.weak("Leave blank if the certificate has no password. It will be imported when you save.");
+                        if ui.small_button("Discard selected certificate").clicked() {
+                            self.core.profile_files.certificate = None;
+                            self.certificate_password = Zeroizing::default();
+                        }
+                    } else {
+                        ui.weak("Choose a certificate first, then enter its password.");
                     }
                     ui.separator();
+                    if let Some(path) = &self.core.profile_files.ca {
+                        ui.label(format!("Selected server CA: {}", path.file_name().unwrap_or_default().to_string_lossy()));
+                    }
                     ui.label(
-                        if self
+                        if !self.core.profile_files.remove_ca && self
                             .core
                             .profile
                             .as_ref()
@@ -351,7 +367,7 @@ impl Application {
                         },
                     );
                     ui.horizontal(|ui| {
-                        if ui.button("Import private CA…").clicked() {
+                        if ui.button("Choose private CA…").clicked() {
                             self.core.pick_ca();
                         }
                         if self
@@ -361,17 +377,38 @@ impl Application {
                             .is_some_and(|p| p.server_ca_pem.is_some())
                             && ui.button("Remove CA").clicked()
                         {
-                            self.core.remove_certificate(true);
+                            self.core.profile_files.remove_ca = true;
+                            self.core.profile_files.ca = None;
                         }
                     });
                 });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    let busy = self.core.profile_busy || self.core.certificate_pick.is_some();
+                    if ui.add_enabled(!busy, egui::Button::new("Save and close")).clicked() {
+                        self.profile_save = self.core.save_server(self.profile_base.clone(), self.profile_allowed.clone(), self.core.profile_files.clone(), self.certificate_password.clone());
+                    }
+                    if ui.add_enabled(!busy, egui::Button::new("Cancel")).clicked() {
+                        self.profile_open = false;
+                    }
+                    if ui.add_enabled(!busy && self.core.profile_files.certificate.is_none() && self.core.profile.as_ref().is_some_and(|p| p.base == self.profile_base), egui::Button::new("Test saved connection")).clicked() {
+                        self.core.probe_server();
+                    }
+                });
                 if self.core.profile_busy {
-                    ui.spinner();
+                    ui.horizontal(|ui| { ui.spinner(); ui.label("Saving / connecting…"); });
                 }
                 if let Some(error) = &self.core.profile_error {
                     ui.colored_label(egui::Color32::RED, error);
                 }
             });
-        self.profile_open = open;
+        self.profile_open &= open;
+        if !self.profile_open {
+            self.certificate_password = Zeroizing::default();
+            self.core.profile_files = Default::default();
+            self.core.certificate_pick = None;
+            self.profile_save = None;
+            self.profile_loaded = None;
+        }
     }
 }

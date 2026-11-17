@@ -107,6 +107,8 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+# Isolate optional OS settings APIs from Tokio's windows-sys feature set.
+windows-settings-sys = { package = "windows-sys", version = "=0.59.0", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_Networking_WinHttp"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

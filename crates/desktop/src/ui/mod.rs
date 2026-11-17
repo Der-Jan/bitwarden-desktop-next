@@ -28,6 +28,8 @@ pub struct Application {
     pub profile_base: String,
     pub profile_allowed: String,
     pub profile_loaded: Option<(uuid::Uuid, u64)>,
+    pub profile_save: Option<(uuid::Uuid, u64)>,
+    pub installed_browsers: Vec<services::browser_integration::Browser>,
     pub clear_epoch: u64,
     list_epoch: u64,
     pub prompt_seen: Option<uuid::Uuid>,
@@ -84,6 +86,11 @@ impl Application {
     }
     pub(crate) fn from_core(core: Core, font_description: String) -> Self {
         let list_epoch = core.list_epoch;
+        let installed_browsers = services::browser_integration::Browser::installed();
+        let browser_choice = installed_browsers
+            .first()
+            .copied()
+            .unwrap_or(services::browser_integration::Browser::Chrome);
         Self {
             surface: window_loop::Surface::Main,
             core,
@@ -94,6 +101,7 @@ impl Application {
             profile_base: String::new(),
             profile_allowed: String::new(),
             profile_loaded: None,
+            profile_save: None,
             clear_epoch: 0,
             list_epoch,
             prompt_seen: None,
@@ -127,7 +135,8 @@ impl Application {
             export_organization: None,
             always_on_top: false,
             browser_seen: None,
-            browser_choice: services::browser_integration::Browser::Helium,
+            browser_choice,
+            installed_browsers,
             ssh_seen: None,
             ssh_viewport_open: false,
             magnify_query: String::new(),
@@ -152,7 +161,14 @@ impl Application {
             self.focus_login = true;
             self.challenge_seen = false;
             self.code = Zeroizing::default();
-            self.certificate_password = Zeroizing::default();
+            if !self
+                .profile_save
+                .is_some_and(|(_, epoch)| epoch == self.core.clear_epoch)
+            {
+                self.certificate_password = Zeroizing::default();
+                self.core.profile_files = Default::default();
+                self.core.certificate_pick = None;
+            }
             self.export_password = Zeroizing::default();
             self.export_confirm = Zeroizing::default();
             self.export_organization = None;

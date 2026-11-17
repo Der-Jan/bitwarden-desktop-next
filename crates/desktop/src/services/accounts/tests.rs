@@ -576,6 +576,9 @@ impl Fixture {
                     if mode == 7 {
                         std::thread::sleep(std::time::Duration::from_millis(400));
                     }
+                    if mode == 9 && path.ends_with("/create") {
+                        body["collectionIds"] = serde_json::json!([]);
+                    }
                     let body = body.to_string();
                     let header = format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -4338,6 +4341,66 @@ async fn new_entry_creation_lost_reply_is_not_duplicated_and_unapplied_creation_
         .unwrap();
         assert_eq!(creation_count(&f), 1);
     }
+}
+#[tokio::test]
+async fn new_organization_card_preserves_collections_from_summary_create_response() {
+    use crate::services::sdk::{ClientExt, test_support::encrypted_org_sync_response, vault_sync};
+    let f = Fixture::new();
+    let (manager, uid) = f.account().await;
+    let (mut payload, org, original) = encrypted_org_sync_response(&manager, uid).await;
+    payload["collections"][0]["readOnly"] = serde_json::json!(false);
+    *f.sync_response.lock().unwrap() = (200, payload);
+    vault_sync::download(
+        manager.client_for(&uid).unwrap(),
+        f.root.clone(),
+        f.store.clone(),
+    )
+    .await
+    .unwrap();
+    let mut view = manager
+        .client_for(&uid)
+        .unwrap()
+        .full_cipher(original)
+        .await
+        .unwrap();
+    let collections = view.collection_ids.clone();
+    view.id = None;
+    view.name = "Organization card fixture".into();
+    view.r#type = bitwarden_vault::CipherType::Card;
+    view.login = None;
+    view.card = Some(serde_json::from_value(serde_json::json!({"cardholderName":"Synthetic card holder","number":"0000000000000000"})).unwrap());
+    f.write_mode.store(9, Ordering::SeqCst);
+    let local = manager
+        .client_for(&uid)
+        .unwrap()
+        .save_cipher(view)
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+    let report = vault_sync::synchronize(
+        manager.client_for(&uid).unwrap(),
+        f.root.clone(),
+        f.store.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.uploaded, 1, "{:?}", report.problems);
+    assert_eq!(creation_count(&f), 1);
+    assert_eq!(manager.local_edit_count(&uid), 0);
+    let saved = manager
+        .client_for(&uid)
+        .unwrap()
+        .full_cipher(manager.resolve_cipher_id(&uid, local))
+        .await
+        .unwrap();
+    assert_eq!(saved.organization_id, Some(org));
+    assert_eq!(saved.collection_ids, collections);
+    assert_eq!(saved.r#type, bitwarden_vault::CipherType::Card);
+    assert_eq!(
+        saved.card.unwrap().cardholder_name.as_deref(),
+        Some("Synthetic card holder")
+    );
 }
 #[tokio::test]
 async fn new_entry_creation_in_writable_organization_collection_and_policy_rejection() {
