@@ -57,9 +57,11 @@ it explains that exact report still needs confirmation with the updated app.
 
 ## Build verification
 
-Use the prepared Windows VM and build the application executable directly.
-Do not compile a separate Cargo test profile for these iterations. The focused
-regression tests are added to the source for future test runs.
+Validate generic features on Linux using the Ubuntu 24.04 production binary.
+Reserve Windows validation for Windows-specific integration behavior. Use the
+prepared Windows VM to build the distributable executable directly; do not compile
+a separate Cargo test profile for these iterations. The focused regression tests
+are added to the source for future test runs.
 
 Build directly with the existing release dependencies:
 

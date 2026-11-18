@@ -113,6 +113,13 @@ impl Core {
                         core.ssh_approval = Some(approval);
                     }
                 }
+                UiEvent::Imported(notice) => {
+                    if notice.current() {
+                        core.ssh_imports.push(notice);
+                        core.hidden = false;
+                        core.restore_requested = true;
+                    }
+                }
                 UiEvent::Dismiss(id) => {
                     if core.ssh_approval.as_ref().is_some_and(|a| a.id == id) {
                         core.ssh_approval = None;
@@ -166,11 +173,37 @@ impl Core {
             .map(|uid| self.settings.preferences_for(&uid).ssh_prompt_behavior)
             .unwrap_or(services::preferences::SshPromptBehavior::Always);
         self.ssh_agent.set_context(session, mode);
+        self.ssh_imports.retain(|notice| notice.current());
+        if self
+            .ssh_import_save
+            .as_ref()
+            .is_some_and(|(_, id)| self.editor.as_ref().is_none_or(|e| e.id != *id))
+        {
+            self.ssh_import_save = None;
+        }
         if self.ssh_approval.as_ref().is_some_and(|a| !a.current())
             && let Some(a) = self.ssh_approval.take()
         {
             a.respond(Decision::Deny);
         }
+    }
+    pub fn review_ssh_import(&mut self, notice: Arc<services::ssh_agent::ImportNotice>) {
+        if self.editor.is_some() || self.detail_save.is_some() {
+            self.notify("Finish editing the current item first", false);
+            return;
+        }
+        let Some(key) = notice.draft() else {
+            return;
+        };
+        self.new_item(bitwarden_vault::CipherType::SshKey);
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        editor.data["name"] = serde_json::json!(notice.key_name);
+        editor.data["sshKey"] = serde_json::json!({"privateKey":&*key.private,"publicKey":key.public,"fingerprint":key.fingerprint});
+        self.ssh_import_save = Some((notice.clone(), editor.id));
+        notice.use_until_lock();
+        self.notify("Review the target vault and collection, then Save. Until then this key is only loaded until lock.", false);
     }
     pub fn decide_browser(
         &mut self,

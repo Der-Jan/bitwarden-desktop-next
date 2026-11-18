@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 impl SessionClient {
     pub(super) async fn save_local(self, mut view: CipherView) -> Result<CipherView, String> {
+        super::ssh_import::normalize_view(&mut view)?;
         if view.id.is_none() {
             return self.create_local(view).await;
         }

@@ -49,6 +49,7 @@ mod session;
 mod session_client;
 mod snapshot;
 pub mod ssh_agent;
+pub mod ssh_import;
 mod types;
 mod unlock;
 mod user_entry;

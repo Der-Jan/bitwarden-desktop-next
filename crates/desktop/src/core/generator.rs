@@ -44,6 +44,41 @@ impl Core {
             },
         );
     }
+    pub fn normalize_ssh_editor(&mut self, password: Option<String>) {
+        let Some(scope) = self.scope() else {
+            return;
+        };
+        let Some(editor) = self.editor.as_ref().filter(|e| !e.busy) else {
+            return;
+        };
+        let id = editor.id;
+        let epoch = self.clear_epoch;
+        let private = Zeroizing::new(
+            editor.data["sshKey"]["privateKey"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        );
+        let public = editor.data["sshKey"]["publicKey"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        self.editor.as_mut().unwrap().busy = true;
+        self.spawn_scoped(scope, tokio::task::spawn_blocking(move || services::sdk::ssh_import::normalize(&private, &public, password)), move |core, result| {
+            if core.clear_epoch != epoch || core.editor.as_ref().is_none_or(|e| e.id != id) { return; }
+            core.editor.as_mut().unwrap().busy = false;
+            match result {
+                Ok(Ok(key)) => {
+                    let editor = core.editor.as_mut().unwrap();
+                    crate::core::model::zero_value(&mut editor.data["sshKey"]);
+                    editor.data["sshKey"] = serde_json::json!({"privateKey":&*key.private,"publicKey":key.public,"fingerprint":key.fingerprint});
+                    core.notify("SSH key validated; public key and fingerprint updated", false);
+                }
+                Ok(Err(error)) => core.notify(error, true),
+                Err(_) => core.notify("SSH key import failed", true),
+            }
+        });
+    }
     pub fn generate_ssh_key(&mut self) {
         let Some(scope) = self.scope() else {
             return;

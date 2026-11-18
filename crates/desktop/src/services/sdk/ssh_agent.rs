@@ -231,6 +231,14 @@ pub fn verify_binding(host: &[u8], session: &[u8], signature: &[u8]) -> Result<S
         .map_err(|_| InvalidKey)?;
     Ok(key.fingerprint(HashAlg::Sha256).to_string())
 }
+pub(crate) fn sign_imported(
+    secret: &str,
+    expected_public: &[u8],
+    data: &[u8],
+    flags: u32,
+) -> Result<Vec<u8>, InvalidKey> {
+    sign_private(secret, expected_public, data, flags)
+}
 fn sign_private(
     secret: &str,
     expected_public: &[u8],

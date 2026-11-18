@@ -1,5 +1,5 @@
 //! Bounded SSH authentication and Git-namespaced SSHSIG requests.
-//! Arbitrary signing, key import, removal and remote control remain unavailable.
+//! Arbitrary signing and remote control remain unavailable.
 use crate::services::sdk::ssh_agent::{signing_algorithm, verify_binding};
 pub const MAX_PACKET: usize = 65_536;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +46,9 @@ impl<'a> Reader<'a> {
     }
     pub fn text(&mut self) -> Result<&'a str> {
         std::str::from_utf8(self.string()?).map_err(|_| Invalid)
+    }
+    pub fn finished(&self) -> bool {
+        self.offset == self.bytes.len()
     }
     pub fn end(self) -> Result<()> {
         if self.offset == self.bytes.len() {

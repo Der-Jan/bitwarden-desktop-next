@@ -20,6 +20,11 @@ macro_rules! fl {
 }
 
 fn main() -> eframe::Result {
+    if std::env::args_os().any(|arg| arg == "--check-ssh-import") {
+        let ok = services::ssh_agent::check_import_protocol();
+        println!("SSH import check: {}", if ok { "passed" } else { "FAILED" });
+        std::process::exit(if ok { 0 } else { 1 });
+    }
     init_tracing();
     services::i18n::init();
     if let Err(error) = paths::initialize() {

@@ -1,114 +1,34 @@
+//! Bounded local transport shared by Unix sockets and private Windows pipes.
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
 use super::{
     Shared,
     protocol::{Bindings, MAX_PACKET},
 };
-use std::{
-    os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt},
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{UnixListener, UnixStream},
-    sync::{Semaphore, mpsc, watch},
-    task::JoinSet,
+    sync::{mpsc, watch},
 };
-
-pub(super) struct SocketGuard {
-    path: PathBuf,
-    device: u64,
-    inode: u64,
-}
-impl Drop for SocketGuard {
-    fn drop(&mut self) {
-        if let Ok(meta) = self.path.symlink_metadata()
-            && meta.file_type().is_socket()
-            && meta.dev() == self.device
-            && meta.ino() == self.inode
-        {
-            let _ = std::fs::remove_file(&self.path);
-        }
-    }
-}
-pub(super) fn bind(path: &Path) -> Result<(UnixListener, SocketGuard), &'static str> {
-    if !path.is_absolute() {
-        return Err("SSH-Socketpfad muss absolut sein (BITWARDEN_SSH_AUTH_SOCK)");
-    }
-    if path.as_os_str().as_encoded_bytes().len() > 100 {
-        return Err("SSH-Socketpfad ist zu lang");
-    }
-    let base = path.parent().ok_or("Ungültiger SSH-Socketpfad")?;
-    let uid = unsafe { libc::geteuid() };
-    match base.symlink_metadata() {
-        Ok(meta)
-            if meta.is_dir()
-                && !meta.file_type().is_symlink()
-                && meta.uid() == uid
-                && meta.mode() & 0o077 == 0 => {}
-        Ok(_) => {
-            return Err(
-                "SSH-Socket benötigt ein privates Laufzeitverzeichnis (0700, eigener Benutzer)",
-            );
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            std::fs::DirBuilder::new()
-                .mode(0o700)
-                .create(base)
-                .map_err(|_| "SSH-Laufzeitverzeichnis konnte nicht erstellt werden")?;
-        }
-        Err(_) => return Err("SSH-Laufzeitverzeichnis ist nicht verfügbar"),
-    }
-    // Never replace an existing socket, file or symlink, including stale paths.
-    if path.symlink_metadata().is_ok() {
-        return Err("SSH-Socketpfad ist bereits belegt; vorhandener Eintrag bleibt unverändert");
-    }
-    let listener =
-        UnixListener::bind(path).map_err(|_| "SSH-Socket konnte nicht gebunden werden")?;
-    let meta = path
-        .symlink_metadata()
-        .map_err(|_| "SSH-Socket konnte nicht geprüft werden")?;
-    let guard = SocketGuard {
-        path: path.into(),
-        device: meta.dev(),
-        inode: meta.ino(),
-    };
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-        .map_err(|_| "SSH-Socketrechte konnten nicht gesetzt werden")?;
-    Ok((listener, guard))
-}
-pub(super) async fn serve(listener: UnixListener, shared: Arc<Shared>) {
-    let slots = Arc::new(Semaphore::new(4));
-    let mut tasks = JoinSet::new();
-    loop {
-        tokio::select! {
-            connection=listener.accept()=>{
-                let Ok((stream,_))=connection else {break};
-                let Ok(permit)=slots.clone().try_acquire_owned() else {continue};
-                let Ok(credentials)=stream.peer_cred() else {continue};
-                if credentials.uid()!=unsafe{libc::geteuid()} {continue;}
-                let pid=credentials.pid();
-                let process=pid.map(|pid| {
-                    let name=std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().map(|n|crate::services::sdk::ssh_agent::clean_label(n.trim(),128)).unwrap_or_else(||"unbekannt".into());
-                    format!("{name} (PID {pid})")
-                }).unwrap_or_else(||"unbekannter lokaler Prozess".into());
-                let shared=shared.clone();
-                tasks.spawn(async move {let _permit=permit;connection_loop(stream,shared,process).await;});
-            },
-            _=tasks.join_next(),if !tasks.is_empty()=>{},
-        }
-    }
-}
+#[cfg(unix)]
+pub(super) use unix::{SocketGuard, bind, serve};
+#[cfg(windows)]
+pub(super) use windows::{SocketGuard, bind, default_path, serve};
 struct AbortTask(tokio::task::JoinHandle<()>);
 impl Drop for AbortTask {
     fn drop(&mut self) {
         self.0.abort();
     }
 }
-async fn connection_loop(stream: UnixStream, shared: Arc<Shared>, process: String) {
+async fn connection_loop<S>(stream: S, shared: Arc<Shared>, process: String)
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
     let mut changed = shared.changes.subscribe();
     let epoch = *changed.borrow_and_update();
-    let (mut read, mut write) = stream.into_split();
+    let (mut read, mut write) = tokio::io::split(stream);
     let (frames, mut pending) = mpsc::channel(4);
     let (closed, mut disconnected) = watch::channel(false);
     let _reader = AbortTask(tokio::spawn(async move {
@@ -122,7 +42,7 @@ async fn connection_loop(stream: UnixStream, shared: Arc<Shared>, process: Strin
                         "Invalid SSH frame",
                     ));
                 }
-                let mut bytes = vec![0; length];
+                let mut bytes = zeroize::Zeroizing::new(vec![0; length]);
                 read.read_exact(&mut bytes).await?;
                 Ok(bytes)
             })

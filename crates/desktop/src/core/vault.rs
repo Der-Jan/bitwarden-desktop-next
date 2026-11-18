@@ -470,6 +470,15 @@ impl Core {
                         }
                         match result {
                             Ok(view) => {
+                                if core
+                                    .ssh_import_save
+                                    .as_ref()
+                                    .is_some_and(|(_, id)| Some(*id) == editor_id)
+                                    && let Some((notice, _)) = core.ssh_import_save.take()
+                                    && let Some(id) = view.id
+                                {
+                                    notice.saved(id);
+                                }
                                 if core.editor.as_ref().map(|e| e.id) != editor_id
                                     || (editor_id.is_none()
                                         && (core.detail_request != detail_request

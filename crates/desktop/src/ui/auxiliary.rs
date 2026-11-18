@@ -56,6 +56,29 @@ impl Application {
             self.ssh_viewport_open = false;
             self.ssh_seen = None;
         }
+        if let Some(notice) = self.core.ssh_imports.iter().find(|n| n.current()).cloned() {
+            let mut open = true;
+            let mut review = false;
+            let mut temporary = false;
+            egui::Window::new("SSH key added")
+                .id(egui::Id::new(("ssh-import", notice.id)))
+                .open(&mut open).collapsible(false).resizable(false)
+                .show(ctx, |ui| {
+                    ui.label(&notice.key_name);
+                    ui.monospace(&notice.fingerprint);
+                    ui.label(format!("Added by {}", notice.process));
+                    ui.label("This key is available until the app locks. Saving a permanent vault copy requires your approval.");
+                    ui.horizontal(|ui| {
+                        temporary = ui.button("Use until lock").clicked();
+                        review = ui.add_enabled(self.core.editor.is_none(), egui::Button::new("Review and save to vault…")).clicked();
+                    });
+                });
+            if review {
+                self.core.review_ssh_import(notice);
+            } else if temporary || !open {
+                notice.use_until_lock();
+            }
+        }
         if self.core.magnify_requested {
             let mut close = false;
             ctx.show_viewport_immediate(

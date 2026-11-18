@@ -4,9 +4,9 @@ The production frontend now uses egui. The SSH backend and verified host-binding
 policy are retained; see [current native acceptance checks](egui-migration.md).
 Earlier Iced acceptance notes below describe the preserved checkpoint.
 
-Implemented for Unix sockets, validated on Linux. Windows named pipes are not
-implemented; that platform shows an explicit unavailable status. This is an
-application service, not a facility supplied by the Bitwarden SDK. The SDK provides
+Implemented for Unix sockets and private per-user Windows named pipes. Generic
+feature validation runs on Linux; Windows builds check platform compilation.
+This is an application service, not a facility supplied by the Bitwarden SDK. The SDK provides
 key import/normalization and the revocable access to encrypted vault items.
 
 ## Enable and connect
@@ -74,6 +74,59 @@ entire verified host-key forwarding path. Authority/mode changes clear grants.
 eligible keys while the active account is unlocked; the settings section explains
 this effect. It does not bypass vault permissions or reprompt exclusions.
 
+## Pasting and adding keys
+
+The SSH item editor accepts complete multiline private and public keys. Saving
+validates their correspondence, derives the public key when it is omitted, and
+calculates the fingerprint. For an encrypted private key, enter its passphrase and
+choose **Decrypt / derive public key** before saving. The decrypted key is protected
+by the normal vault encryption. OpenSSH and PKCS8 are accepted; legacy PKCS1 RSA PEM
+is normalized in memory.
+
+With the agent enabled and the active account unlocked:
+
+```sh
+ssh-add ~/.ssh/id_ed25519
+# Optional: expire sooner and require confirmation for each use.
+ssh-add -t 1h -c ~/.ssh/id_ed25519
+```
+
+An added key becomes available immediately in memory until lock. The app offers
+**Use until lock** or **Review and save to vault…**. Closing or ignoring the prompt
+keeps the key only in memory. Reviewing opens the normal item editor, inheriting
+the active vault and collection; only its explicit **Save** persists a vault item.
+Canceling the editor leaves the memory key available until lock. Successful saving
+replaces the transient secret with a reference to the encrypted vault item, and
+normal vault permission/revision checks apply. Keys already present in the eligible
+vault are referenced directly without creating a duplicate item.
+
+Lock, logout, account switch, agent disable and shutdown discard loaded keys and
+constraints. A lifetime constraint expires sooner. Per-use confirmation cannot be
+bypassed with the **Never ask** preference or remembered signing grants. Signing
+still uses the existing SSH authentication / Git approval policy; loading a key
+alone does not authorize arbitrary signing.
+
+`ssh-add -d` and `ssh-add -D` unload identities until lock without deleting vault
+records. Re-adding restores a key. Unsupported constraints (including destination
+restrictions), unsupported key types, malformed packets and mutations on a bound
+or forwarded connection are rejected. Limits include 64 explicitly loaded keys and
+256 managed public identities per unlocked session. Private packets and transient
+key strings owned by the application are zeroized when released.
+
+On Windows use the PowerShell command copied from the agent settings, which sets
+`$env:SSH_AUTH_SOCK` to the app's private named pipe. The endpoint is scoped to the
+Windows user and app profile, accepts only the owner and SYSTEM, and rejects remote
+clients. It does not replace or stop the system OpenSSH agent. Client builds that
+ignore `SSH_AUTH_SOCK`, including some Git/MSYS configurations, need separate client
+configuration; native named-pipe interoperability still requires Windows-specific
+validation.
+
+The production binary's `--check-ssh-import` diagnostic generates synthetic keys
+and checks all supported key families, public/private normalization, lifetime and
+confirmation decoding, truncated input and unsupported/duplicate constraints.
+It exits before initializing paths or opening any vault profile. It is intended
+for Linux feature validation without compiling an additional test binary.
+
 ## Git commit and tag signing
 
 Git-namespaced OpenSSH SSHSIG signing is implemented through the same agent socket.
@@ -130,6 +183,15 @@ with Ed25519 and RSA keys. Tampered content and other SSHSIG namespaces are reje
 Parser, approval separation, default Enter/Escape, cancellation and lock revocation
 are also covered. No user Git/SSH configuration is read or modified by those tests.
 
+## SSH import validation (2026-11-18)
+
+The Ubuntu 24.04 production binary built successfully and its
+`--check-ssh-import` diagnostic passed for Ed25519, RSA-3072 and all three ECDSA
+curves, including the malformed/constraint rejection checks described above.
+No separate Cargo test binaries were compiled. Windows release compilation
+passed; native named-pipe integration and the full interactive save/lock flow
+still need runtime acceptance checks.
+
 ## Key and protocol boundary
 
 - Ed25519, ECDSA P-256/P-384/P-521 and RSA 2048–8192-bit public keys. The SDK imports
@@ -138,15 +200,17 @@ are also covered. No user Git/SSH configuration is read or modified by those tes
 - Only active SSH items with `view_password` and no master-password reprompt are
   exposed. Archived/deleted, protected and hidden-password items are excluded.
   Supporting protected items requires an explicit additional reprompt flow.
-- Private key parsing and signing stay inside the SDK session lease. No private-key
-  cache, exported key file or secret-bearing UI message is used. Temporary string
+- Vault key parsing and signing stay inside the SDK session lease. Explicitly added
+  keys are held in zeroizing memory until lock or their shorter lifetime. No exported
+  key file or secret-bearing UI message is used. Temporary string
   buffers under application control are zeroized; third-party importer allocations
   and operating-system memory are outside that guarantee.
 - SSH authentication accepts the exact user-authentication payload, with consistent key,
   algorithm, username and session ID. Git SSHSIG signing has the separate strict
   namespace/format boundary described above. Plain `publickey` requests never reuse or
   create remembered grants, even on a connection with a verified binding. Generic signing, non-Git SSHSIG namespaces,
-  ssh-add mutation, key removal and agent control requests fail closed.
+  agent control requests fail closed. Local key additions/removals follow the
+  explicit memory-only and approval-based persistence rules above.
 - `session-bind@openssh.com` verifies the server's signature over the session ID,
   bounds forwarding chains, rejects conflicting/reordered bindings and requires
   the terminal binding to authenticate rather than forward. A failed binding
@@ -167,7 +231,8 @@ before removing it manually. Normal shutdown removes only the exact socket inode
 created by this instance; replacement files are preserved.
 
 Limits: 4 connections, 64 KiB packets, 4 queued packets per connection, 256 packets
-per connection, 64 advertised keys, 16 bindings, 128 remembered grants, one pending
+per connection, up to 64 eligible vault keys plus 64 explicitly loaded keys,
+16 bindings, 128 remembered grants, one pending
 approval. Header and body share an absolute 60-second read deadline; writes have a
 5-second deadline. A request that disconnects while approval is pending is cancelled.
 

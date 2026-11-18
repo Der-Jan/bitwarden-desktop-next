@@ -1,9 +1,15 @@
 //! Opt-in SSH agent. Only the active unlocked SDK session can serve keys.
 //! Approvals/grants are transient and bound to authority generation, revision,
 //! key and purpose. SSH-login grants also bind the username and verified host-key
-//! path; Git signing uses a separate explicit grant. No private keys are cached.
+//! path; Git signing uses a separate explicit grant. Explicitly loaded keys live only until lock.
+mod check_import;
+mod import;
+pub(crate) fn check_import_protocol() -> bool {
+    check_import::run().is_ok()
+}
+mod loaded;
 mod protocol;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod transport;
 
 use crate::services::{
@@ -30,6 +36,7 @@ pub enum Decision {
 pub enum UiEvent {
     Approval(Arc<Approval>),
     Dismiss(Uuid),
+    Imported(Arc<ImportNotice>),
 }
 pub struct Approval {
     pub purpose: SigningPurpose,
@@ -81,7 +88,11 @@ struct Grant {
     user: String,
     hosts: Vec<[u8; 32]>,
 }
+pub use loaded::ImportNotice;
 struct State {
+    loaded: Vec<loaded::LoadedKey>,
+    managed: HashSet<Vec<u8>>,
+    hide_vault: bool,
     enabled: bool,
     epoch: u64,
     session: Option<AgentSession>,
@@ -108,11 +119,12 @@ impl Shared {
     }
     async fn handle(
         self: &Arc<Self>,
-        packet: Vec<u8>,
+        packet: impl Into<zeroize::Zeroizing<Vec<u8>>>,
         bindings: &mut Bindings,
         epoch: u64,
         process: &str,
     ) -> Vec<u8> {
+        let packet = packet.into();
         let (session, mode) = {
             let state = self.state.lock().unwrap();
             if !state.enabled || state.epoch != epoch {
@@ -125,7 +137,7 @@ impl Shared {
             let Some(session) = session else {
                 return output;
             };
-            let Ok(keys) = session.identities().await else {
+            let Ok(keys) = self.identities(&session, epoch).await else {
                 return output;
             };
             if !self.current(epoch) {
@@ -150,13 +162,25 @@ impl Shared {
         if !session.valid() {
             return vec![5];
         }
+        if matches!(packet.first(), Some(17 | 25)) {
+            if bindings.failed || !bindings.values.is_empty() {
+                return vec![5];
+            }
+            return self.add_identity(packet, session, epoch, process).await;
+        }
+        if matches!(packet.first(), Some(18 | 19)) {
+            if bindings.failed || !bindings.values.is_empty() {
+                return vec![5];
+            }
+            return self.remove_identity(&packet, &session, epoch).await;
+        }
         if packet.first() == Some(&27) {
             return bindings.extension(&packet);
         }
-        let Ok(request) = protocol::parse_sign(&packet, bindings) else {
+        let Ok(mut request) = protocol::parse_sign(&packet, bindings) else {
             return vec![5];
         };
-        let Ok(keys) = session.identities().await else {
+        let Ok(keys) = self.identities(&session, epoch).await else {
             return vec![5];
         };
         if !self.current(epoch) {
@@ -168,6 +192,17 @@ impl Shared {
         else {
             return vec![5];
         };
+        let must_confirm = self
+            .state
+            .lock()
+            .unwrap()
+            .loaded
+            .iter()
+            .find(|k| k.identity.id == identity.id)
+            .is_some_and(|k| k.confirm);
+        if must_confirm {
+            request.authentication.rememberable = false;
+        }
         let grant = Grant {
             purpose: request.authentication.purpose,
             id: identity.id,
@@ -180,18 +215,32 @@ impl Shared {
         let rememberable = request.authentication.rememberable && (git || !grant.hosts.is_empty());
         let remembered = rememberable && self.state.lock().unwrap().grants.contains(&grant);
         // Turning off SSH-login prompts must not silently authorize data signing.
-        let decision = if (mode == SshPromptBehavior::Never && !git) || remembered {
+        let decision = if (mode == SshPromptBehavior::Never && !git && !must_confirm) || remembered
+        {
             Decision::Once
         } else {
-            self.approve(&identity, &request.authentication, epoch, process, mode)
-                .await
+            self.approve(
+                &identity,
+                &request.authentication,
+                epoch,
+                process,
+                if must_confirm {
+                    SshPromptBehavior::Always
+                } else {
+                    mode
+                },
+            )
+            .await
         };
         if matches!(decision, Decision::Deny) || !self.current(epoch) {
             return vec![5];
         }
         // SDK lease re-reads permissions, reprompt/deletion status, revision and
         // private/public correspondence after the user has approved.
-        let Ok(signature) = session.sign(identity, request.data, request.flags).await else {
+        let Ok(signature) = self
+            .sign(&session, identity, request.data, request.flags, epoch)
+            .await
+        else {
             return vec![5];
         };
         if !self.current(epoch) {
@@ -274,7 +323,7 @@ pub struct AgentRuntime {
     path: PathBuf,
     error: Option<&'static str>,
     task: Option<tokio::task::JoinHandle<()>>,
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     socket: Option<transport::SocketGuard>,
 }
 impl AgentRuntime {
@@ -284,6 +333,9 @@ impl AgentRuntime {
         Self {
             shared: Arc::new(Shared {
                 state: Mutex::new(State {
+                    loaded: Vec::new(),
+                    managed: HashSet::new(),
+                    hide_vault: false,
                     enabled: false,
                     epoch: 0,
                     session: None,
@@ -298,7 +350,7 @@ impl AgentRuntime {
             path: socket_path(),
             error: None,
             task: None,
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             socket: None,
         }
     }
@@ -311,6 +363,14 @@ impl AgentRuntime {
     /// A desktop process cannot set the environment of an existing shell.
     /// Provide a correctly quoted command for the user's shell startup file.
     pub fn shell_setup(&self) -> String {
+        #[cfg(windows)]
+        {
+            return format!(
+                "$env:SSH_AUTH_SOCK = '{}'",
+                self.path.to_string_lossy().replace('\'', "''")
+            );
+        }
+        #[cfg(not(windows))]
         format!(
             "export SSH_AUTH_SOCK='{}'",
             self.path.to_string_lossy().replace('\'', "'\\''")
@@ -343,7 +403,7 @@ impl AgentRuntime {
         if !enabled {
             return;
         }
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         {
             match transport::bind(&self.path) {
                 Ok((listener, guard)) => {
@@ -357,7 +417,7 @@ impl AgentRuntime {
                 Err(error) => self.error = Some(error),
             }
         }
-        #[cfg(not(unix))]
+        #[cfg(not(any(unix, windows)))]
         {
             self.error = Some("SSH-Agent ist auf dieser Plattform noch nicht verfügbar");
         }
@@ -372,6 +432,11 @@ impl AgentRuntime {
         if same && state.mode == mode {
             return;
         }
+        if !same {
+            state.loaded.clear();
+            state.managed.clear();
+            state.hide_vault = false;
+        }
         state.session = session;
         state.mode = mode;
         Shared::invalidate(&mut state, &self.shared.changes);
@@ -379,6 +444,9 @@ impl AgentRuntime {
     pub fn stop(&mut self) {
         {
             let mut state = self.shared.state.lock().unwrap();
+            state.loaded.clear();
+            state.managed.clear();
+            state.hide_vault = false;
             state.enabled = false;
             state.session = None;
             Shared::invalidate(&mut state, &self.shared.changes);
@@ -386,7 +454,7 @@ impl AgentRuntime {
         if let Some(task) = self.task.take() {
             task.abort();
         }
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         {
             self.socket.take();
         }
@@ -399,6 +467,15 @@ impl Drop for AgentRuntime {
     }
 }
 fn socket_path() -> PathBuf {
+    #[cfg(windows)]
+    {
+        return transport::default_path();
+    }
+    #[cfg(not(windows))]
+    socket_path_unix()
+}
+#[cfg(not(windows))]
+fn socket_path_unix() -> PathBuf {
     if let Some(path) = std::env::var_os("BITWARDEN_SSH_AUTH_SOCK") {
         return PathBuf::from(path);
     }

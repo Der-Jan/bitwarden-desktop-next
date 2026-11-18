@@ -24,6 +24,8 @@ pub struct Application {
     pub password: Zeroizing<String>,
     pub code: Zeroizing<String>,
     pub certificate_password: Zeroizing<String>,
+    pub ssh_import_password: Zeroizing<String>,
+    pub ssh_editor_seen: Option<uuid::Uuid>,
     pub profile_open: bool,
     pub profile_base: String,
     pub profile_allowed: String,
@@ -97,6 +99,8 @@ impl Application {
             password: Zeroizing::default(),
             code: Zeroizing::default(),
             certificate_password: Zeroizing::default(),
+            ssh_import_password: Zeroizing::default(),
+            ssh_editor_seen: None,
             profile_open: false,
             profile_base: String::new(),
             profile_allowed: String::new(),
@@ -154,6 +158,11 @@ impl Application {
             self.favicon_version = favicon_version;
             self.icon_textures.clear();
         }
+        let ssh_editor = self.core.editor.as_ref().map(|e| e.id);
+        if self.ssh_editor_seen != ssh_editor {
+            self.ssh_editor_seen = ssh_editor;
+            self.ssh_import_password = Zeroizing::default();
+        }
         let reset_list = self.list_epoch != self.core.list_epoch;
         if self.clear_epoch != self.core.clear_epoch {
             self.clear_epoch = self.core.clear_epoch;
@@ -161,6 +170,7 @@ impl Application {
             self.focus_login = true;
             self.challenge_seen = false;
             self.code = Zeroizing::default();
+            self.ssh_import_password = Zeroizing::default();
             if !self
                 .profile_save
                 .is_some_and(|(_, epoch)| epoch == self.core.clear_epoch)

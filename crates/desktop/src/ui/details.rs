@@ -412,6 +412,7 @@ impl Application {
         let mut save = false;
         let mut cancel = false;
         let mut generate = false;
+        let mut normalize_ssh = false;
         let uri_policy_default = self.core.effective_uri_default();
         if let Some(editor) = self.core.editor.as_mut() {
             ui.add_enabled_ui(!editor.busy, |ui| {
@@ -537,6 +538,10 @@ impl Application {
                                 edit_field(ui, &mut editor.data[*section], key, label, *sensitive);
                             }
                             if *section == "sshKey" {
+                                ui.weak("Paste the complete private key, including its BEGIN/END lines. The public key and fingerprint are derived when saving; a supplied public key must match.");
+                                ui.label("Private-key passphrase (only for encrypted keys)");
+                                secret(ui, &mut self.ssh_import_password, "ssh-import-passphrase", false);
+                                normalize_ssh = ui.button("Decrypt / derive public key").clicked();
                                 generate = ui.button("Generate Ed25519 key").clicked();
                             }
                         }
@@ -653,6 +658,12 @@ impl Application {
         if generate {
             self.core.generate_ssh_key();
         }
+        if normalize_ssh {
+            self.core.normalize_ssh_editor(
+                (!self.ssh_import_password.is_empty())
+                    .then(|| self.ssh_import_password.to_string()),
+            );
+        }
     }
     pub(super) fn copy_widget_text(
         &mut self,
@@ -696,12 +707,39 @@ pub(super) fn edit_field(
 ) {
     ui.push_id(key, |ui| {
         ui.label(super::labels::text(label));
-        let mut text = data[key].as_str().unwrap_or("").to_owned();
-        let response = if sensitive {
+        let mut text = Zeroizing::new(data[key].as_str().unwrap_or("").to_owned());
+        let response = if matches!(key, "privateKey" | "publicKey") {
+            let id = ui.make_persistent_id("ssh-key-value");
+            let mut reveal = ui
+                .ctx()
+                .data(|d| d.get_temp::<bool>(id.with("reveal")))
+                .unwrap_or(false);
+            if sensitive && ui.checkbox(&mut reveal, "Show private key").changed() {
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(id.with("reveal"), reveal));
+            }
+            ui.add(
+                super::text_edit::edit(
+                    egui::TextEdit::multiline(&mut *text)
+                        .font(egui::TextStyle::Monospace)
+                        .password(sensitive && !reveal)
+                        .desired_rows(if sensitive { 6 } else { 2 })
+                        .desired_width(f32::INFINITY),
+                    true,
+                    sensitive && !reveal,
+                )
+                .id(id),
+            )
+        } else if key == "fingerprint" {
+            ui.add_enabled(
+                false,
+                egui::TextEdit::singleline(&mut *text).hint_text("Calculated from the private key"),
+            )
+        } else if sensitive {
             secret(ui, &mut text, "value", false)
         } else if key == "notes" {
             ui.add(super::text_edit::edit(
-                egui::TextEdit::multiline(&mut text)
+                egui::TextEdit::multiline(&mut *text)
                     .desired_rows(5)
                     .desired_width(f32::INFINITY),
                 true,
@@ -709,7 +747,7 @@ pub(super) fn edit_field(
             ))
         } else {
             ui.add(super::text_edit::edit(
-                egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY),
+                egui::TextEdit::singleline(&mut *text).desired_width(f32::INFINITY),
                 true,
                 false,
             ))
@@ -720,7 +758,7 @@ pub(super) fn edit_field(
             {
                 Value::Null
             } else {
-                json!(text)
+                json!(&*text)
             };
         }
         if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), response.id) {
