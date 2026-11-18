@@ -12,7 +12,8 @@ key import/normalization and the revocable access to encrypted vault items.
 ## Enable and connect
 
 Enable **Settings → Integrations → SSH agent**. The section shows the live status
-and buttons to copy the socket path or a ready-to-use `SSH_AUTH_SOCK` export.
+and a clickable socket path that copies the path to the clipboard, with confirmation.
+**Copy setup** copies the complete platform-specific `SSH_AUTH_SOCK` command.
 The Linux default is fixed across launches, account switches and profiles:
 
 ```sh
