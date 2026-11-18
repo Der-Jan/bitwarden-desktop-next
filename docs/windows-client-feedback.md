@@ -14,6 +14,11 @@ The settings panel identifies Windows Internet Settings as the source and links
 to Windows proxy settings. Proxy credentials and PAC query parameters are not
 shown in the panel. Linux continues to use its existing environment configuration.
 
+The compact proxy section shows its external source and an action to open Windows
+proxy settings. Read-only connection values are under **Connection details**, in
+aligned label/value columns; authentication actions are separate. Theme and zoom
+controls appear in **Appearance** at the bottom of Settings.
+
 ## Browser detection and tray defaults
 
 The browser picker lists detected executables, including Microsoft Edge. Windows
@@ -55,6 +60,20 @@ the server returns an empty collection list. The user's original error was not
 available; this response-handling defect is verified by inspection, but whether
 it explains that exact report still needs confirmation with the updated app.
 
+## SSH agent and Windows policies
+
+The app hosts its own agent on a private per-user named pipe. It does not start,
+configure or depend on the Windows OpenSSH Authentication Agent service.
+On the development VM, the service was **Stopped / Disabled** while native Windows
+OpenSSH 9.5.6.4 `ssh-add -l` successfully contacted a separate named pipe supplied
+through `SSH_AUTH_SOCK` and received an empty identity list. This synthetic probe
+checked native client/pipe compatibility; it did not exercise vault key signing.
+
+Disabling only the service therefore does not prevent using an app-hosted agent.
+A policy restricting SSH executables or process/IPC access can have a different
+result. The user's policy name is unknown, so compatibility with that specific
+managed PC remains unverified. The check did not change any policy or service.
+
 ## Build verification
 
 Validate generic features on Linux using the Ubuntu 24.04 production binary.
@@ -62,6 +81,11 @@ Reserve Windows validation for Windows-specific integration behavior. Use the
 prepared Windows VM to build the distributable executable directly; do not compile
 a separate Cargo test profile for these iterations. The focused regression tests
 are added to the source for future test runs.
+
+The compact settings layout passed a Linux production release build and was
+reviewed in an isolated Webtop Xvfb desktop with an empty synthetic profile:
+collapsed and expanded proxy details, separate credential actions, and Theme/Zoom
+at the bottom. The running user client and existing profiles were not modified.
 
 Build directly with the existing release dependencies:
 

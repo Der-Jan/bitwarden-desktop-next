@@ -180,7 +180,7 @@ impl Application {
                         egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
                     )
                     .show(ui, |ui| {
-                        ui.heading(super::labels::text("Appearance"));
+                        ui.heading("General");
                         let previous_language = app.core.settings.language.clone();
                         egui::ComboBox::from_id_salt("language")
                             .selected_text(if app.core.settings.language.is_empty() {
@@ -226,37 +226,6 @@ impl Application {
                             ui.weak("Screen capture exclusion is unavailable on Linux.");
                         }
 
-                        ui.label(crate::fl!("settings-appearance-theme-heading"));
-                        egui::ComboBox::from_id_salt("theme")
-                            .selected_text(super::labels::text(
-                                &app.core.settings.theme.to_string(),
-                            ))
-                            .show_ui(ui, |ui| {
-                                for theme in crate::theme::ThemePreference::ALL {
-                                    changed |= ui
-                                        .selectable_value(
-                                            &mut app.core.settings.theme,
-                                            theme,
-                                            super::labels::text(&theme.to_string()),
-                                        )
-                                        .changed();
-                                }
-                            });
-                        ui.horizontal(|ui| {
-                            ui.label(format!(
-                                "Zoom: {:.0}%",
-                                app.core.settings.zoom_factor.scale() * 100.
-                            ));
-                            if ui.button("−").clicked() {
-                                changed |= app.core.settings.zoom_factor.step_out();
-                            }
-                            if ui.button("+").clicked() {
-                                changed |= app.core.settings.zoom_factor.step_in();
-                            }
-                            if ui.button("Reset").clicked() {
-                                changed |= app.core.settings.zoom_factor.reset();
-                            }
-                        });
                         changed |= ui
                             .checkbox(
                                 &mut app.core.settings.show_favicons,
@@ -287,23 +256,9 @@ impl Application {
                             }
                         }
                         ui.separator();
-                        ui.heading("Proxy configuration (read only)");
-                        if let Some(broker)=app.core.proxy_broker() {
-                            let rows=broker.rows();
-                            if rows.is_empty(){ui.weak("Direct connection; no proxy configured.");}
-                            for (name,value) in rows {ui.horizontal_wrapped(|ui|{ui.strong(name);ui.label(value);});}
-                            if cfg!(windows) {
-                                ui.weak("Uses your Windows Internet Settings, including proxy exceptions, setup scripts and automatic detection. Environment proxy variables are ignored. Restart the app after changing Internet Settings.");
-                                if ui.button("Open Windows proxy settings").clicked() { let _ = open::that("ms-settings:network-proxy"); }
-                            } else {
-                                ui.weak("HTTPS traffic uses HTTPS_PROXY, then ALL_PROXY, with NO_PROXY bypass rules. Lowercase variants are also read. Restart to apply environment changes.");
-                            }
-                            if broker.address().is_some() {
-                                ui.horizontal(|ui| {
-                                    if ui.button("Authenticate proxy…").clicked(){broker.request_auth();}
-                                    if ui.add_enabled(broker.has_credentials(),egui::Button::new("Forget session credentials")).clicked(){broker.forget();}
-                                });
-                            }
+                        ui.heading("Proxy");
+                        if let Some(broker) = app.core.proxy_broker() {
+                            proxy_settings(ui, &broker);
                         }
                         ui.separator();
                         ui.heading("Desktop");
@@ -477,6 +432,39 @@ impl Application {
                                     app.core.profiles.as_ref().and_then(|s| s.get(id));
                             }
                         }
+                        ui.separator();
+                        ui.heading(super::labels::text("Appearance"));
+                        ui.label(crate::fl!("settings-appearance-theme-heading"));
+                        egui::ComboBox::from_id_salt("theme")
+                            .selected_text(super::labels::text(
+                                &app.core.settings.theme.to_string(),
+                            ))
+                            .show_ui(ui, |ui| {
+                                for theme in crate::theme::ThemePreference::ALL {
+                                    changed |= ui
+                                        .selectable_value(
+                                            &mut app.core.settings.theme,
+                                            theme,
+                                            super::labels::text(&theme.to_string()),
+                                        )
+                                        .changed();
+                                }
+                            });
+                        ui.horizontal(|ui| {
+                            ui.label(format!(
+                                "Zoom: {:.0}%",
+                                app.core.settings.zoom_factor.scale() * 100.
+                            ));
+                            if ui.button("−").clicked() {
+                                changed |= app.core.settings.zoom_factor.step_out();
+                            }
+                            if ui.button("+").clicked() {
+                                changed |= app.core.settings.zoom_factor.step_in();
+                            }
+                            if ui.button("Reset").clicked() {
+                                changed |= app.core.settings.zoom_factor.reset();
+                            }
+                        });
                     });
                 let height = scroll.content_size.y;
                 let height_id = Id::unique("settings-content-height");
@@ -791,6 +779,64 @@ impl Application {
         }
     }
 }
+fn proxy_settings(ui: &mut egui::Ui, broker: &services::accounts::proxy::Broker) {
+    ui.horizontal_wrapped(|ui| {
+        ui.strong("Source:");
+        ui.label(if cfg!(windows) {
+            "Windows Internet Settings"
+        } else {
+            "Environment"
+        });
+        #[cfg(windows)]
+        if ui.small_button("Open proxy settings…").clicked() {
+            let _ = open::that("ms-settings:network-proxy");
+        }
+    });
+    ui.weak("Read only. Change settings outside the app, then restart.");
+    ui.collapsing("Connection details", |ui| {
+        egui::Frame::group(ui.style()).inner_margin(8).show(ui, |ui| {
+            let width = ((ui.available_width() - 20.) / 2.).max(80.);
+            egui::Grid::new("proxy-connection-details")
+                .num_columns(2).spacing([20., 8.]).max_col_width(width).striped(true)
+                .show(ui, |ui| {
+                    let rows = broker.rows();
+                    if rows.is_empty() {
+                        ui.strong("Connection:");
+                        ui.label("Direct connection");
+                        ui.end_row();
+                    }
+                    for (name, value) in rows.into_iter().filter(|(name, _)| name != "Source") {
+                        ui.add(egui::Label::new(egui::RichText::new(format!("{name}:")).strong()).wrap());
+                        ui.add(egui::Label::new(egui::RichText::new(value).monospace()).selectable(true).wrap());
+                        ui.end_row();
+                    }
+                });
+        });
+        #[cfg(not(windows))]
+        ui.weak("Uses HTTPS_PROXY, then ALL_PROXY, with NO_PROXY exceptions; lowercase variants are supported.");
+    });
+    if broker.address().is_some() {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Credentials:");
+            let saved = broker.has_credentials();
+            if ui
+                .small_button(if saved {
+                    "Update…"
+                } else {
+                    "Authenticate…"
+                })
+                .on_hover_text("Credentials are kept in memory for this app session.")
+                .clicked()
+            {
+                broker.request_auth();
+            }
+            if saved && ui.small_button("Forget").clicked() {
+                broker.forget();
+            }
+        });
+    }
+}
+
 fn duration(ui: &mut egui::Ui, label: &str, value: &mut DurationSecs, presets: &[DurationSecs]) {
     ui.horizontal(|ui| {
         ui.label(super::labels::text(label));
