@@ -237,11 +237,6 @@ impl Application {
                             });
                         ui.weak("Used in this app for URLs without an explicit rule. Organization defaults take precedence. Other clients keep their own defaults. Use Change matching to save explicit rules across clients.");
                         ui.separator();
-                        ui.heading("Proxy");
-                        if let Some(broker) = app.core.proxy_broker() {
-                            proxy_settings(ui, &broker);
-                        }
-                        ui.separator();
                         ui.heading("Desktop");
                         changed |= ui
                             .checkbox(
@@ -474,6 +469,11 @@ impl Application {
                                 app.core.favicon.retry_missing(&uid);
                                 ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
                             }
+                        }
+                        ui.separator();
+                        ui.heading("Proxy");
+                        if let Some(broker) = app.core.proxy_broker() {
+                            proxy_settings(ui, &broker);
                         }
                     });
                 let height = scroll.content_size.y;
