@@ -226,12 +226,6 @@ impl Application {
                             ui.weak("Screen capture exclusion is unavailable on Linux.");
                         }
 
-                        changed |= ui
-                            .checkbox(
-                                &mut app.core.settings.show_favicons,
-                                super::labels::text("Show website icons"),
-                            )
-                            .changed();
                         ui.label("Default URL matching");
                         egui::ComboBox::from_id_salt("default-uri-matching")
                             .selected_text(app.core.settings.uri_match_default.map(|mode| services::uri_matching::LABELS[mode as usize]).unwrap_or("Base domain (standard)"))
@@ -242,19 +236,6 @@ impl Application {
                                 }
                             });
                         ui.weak("Used in this app for URLs without an explicit rule. Organization defaults take precedence. Other clients keep their own defaults. Use Change matching to save explicit rules across clients.");
-                        ui.weak("Website icons download from your configured server as entries become visible, then reuse the encrypted local cache.");
-                        if app.core.settings.show_favicons && let Some(uid) = app.core.active {
-                            let (loaded, pending, failed) = app.core.favicon.counts(&uid);
-                            ui.weak(format!("Icons loaded: {loaded} · Downloading: {pending} · Unavailable: {failed}"));
-                            if let Some(error) = app.core.favicon.failure_message(&uid) {
-                                ui.weak(error);
-                                ui.weak("Failed downloads retry automatically with backoff.");
-                            }
-                            if ui.button("Retry unavailable website icons").clicked() {
-                                app.core.favicon.retry_missing(&uid);
-                                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
-                            }
-                        }
                         ui.separator();
                         ui.heading("Proxy");
                         if let Some(broker) = app.core.proxy_broker() {
@@ -474,6 +455,26 @@ impl Application {
                                 changed |= app.core.settings.zoom_factor.reset();
                             }
                         });
+                        ui.add_space(8.);
+                        changed |= ui
+                            .checkbox(
+                                &mut app.core.settings.show_favicons,
+                                super::labels::text("Show website icons"),
+                            )
+                            .changed();
+                        ui.weak("Website icons download from your configured server as entries become visible, then reuse the encrypted local cache.");
+                        if app.core.settings.show_favicons && let Some(uid) = app.core.active {
+                            let (loaded, pending, failed) = app.core.favicon.counts(&uid);
+                            ui.weak(format!("Icons loaded: {loaded} · Downloading: {pending} · Unavailable: {failed}"));
+                            if let Some(error) = app.core.favicon.failure_message(&uid) {
+                                ui.weak(error);
+                                ui.weak("Failed downloads retry automatically with backoff.");
+                            }
+                            if ui.button("Retry unavailable website icons").clicked() {
+                                app.core.favicon.retry_missing(&uid);
+                                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                            }
+                        }
                     });
                 let height = scroll.content_size.y;
                 let height_id = Id::unique("settings-content-height");
