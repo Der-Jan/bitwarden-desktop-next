@@ -255,7 +255,7 @@ network authorization are rechecked every 100 ms and before processing frames.
 Connection and SignalR handshakes have ten-second deadlines; frames, messages and
 buffered SignalR data are bounded to 64 KiB, with a bounded MessagePack nesting
 depth. Ping/pong and 15-second client heartbeats detect dead connections. Reconnect
-backs off from two seconds up to 120 seconds with jitter; each successful SignalR
+backs off from 30 seconds up to ten minutes with jitter; each successful SignalR
 handshake requests a revision check to reconcile disconnected intervals. The normal
 serialized credential refresh is reused before expiry and once after a 401.
 The HTTP/1.1 client is built by the same transport constructor as SDK HTTP, so
@@ -275,7 +275,7 @@ Vaultwarden must enable WebSockets and its proxy must forward upgrades; see the
 
 The dispatcher wakes even while the main window is hidden in the tray; restoring
 focus requests a check. Per-account probes coalesce, fail quietly and back off to
-30/60/120 seconds. Lock/logout stop authenticated incoming checks. Open editors, password
+30/60/120/240/480/600 seconds, capped at ten minutes. Lock/logout stop authenticated incoming checks. Open editors, password
 prompts, settings and file pickers defer background replacement; after they close,
 pending notifications and checks resume. Search, list position, selected entry and an open generator are retained; changed
 protected entries require authorization again. Incoming refresh never submits

@@ -6381,7 +6381,8 @@ fn notification_frame_kind(kind: u64) -> Vec<u8> {
     frame
 }
 async fn wait_notification(f: &Fixture, connections: usize) {
-    for _ in 0..1200 {
+    // Allow the 30-second reconnect delay, jitter and connection handshake.
+    for _ in 0..9000 {
         if f.notification_senders.lock().unwrap().len() >= connections {
             return;
         }

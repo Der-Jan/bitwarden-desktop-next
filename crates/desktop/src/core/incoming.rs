@@ -2,6 +2,7 @@ use super::*;
 use services::sdk::incoming;
 use services::sdk::notifications;
 const RETRY: Duration = Duration::from_secs(30);
+const MAX_RETRY: Duration = Duration::from_secs(600);
 #[derive(Default)]
 pub(super) struct PollState {
     pub next: Option<Instant>,
@@ -166,10 +167,12 @@ impl Core {
                             }
                         }
                         Err(error) => {
-                            state.failures = state.failures.saturating_add(1).min(3);
+                            state.failures = state.failures.saturating_add(1).min(6);
                             state.checked = false;
-                            state.next =
-                                Some(Instant::now() + RETRY * (1u32 << (state.failures - 1)));
+                            state.next = Some(
+                                Instant::now()
+                                    + (RETRY * (1u32 << (state.failures - 1))).min(MAX_RETRY),
+                            );
                             if let Some(sync) = core.sync.get_mut(&uid) {
                                 sync.error = Some(error);
                             }

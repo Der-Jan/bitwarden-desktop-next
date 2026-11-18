@@ -25,6 +25,8 @@ use tokio_util::sync::CancellationToken;
 
 const LIMIT: usize = 64 * 1024;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
+const RETRY: Duration = Duration::from_secs(30);
+const MAX_RETRY: Duration = Duration::from_secs(600);
 type Socket = WebSocketStream<reqwest_account::Upgraded>;
 struct Connection {
     socket: Socket,
@@ -112,9 +114,9 @@ async fn run(
                 failures = 0;
             }
         }
-        failures = failures.saturating_add(1).min(7);
+        failures = failures.saturating_add(1).min(6);
         // Bounded backoff with per-attempt jitter avoids reconnect storms.
-        let delay = Duration::from_secs((1u64 << failures).min(120))
+        let delay = (RETRY * (1u32 << (failures - 1))).min(MAX_RETRY)
             + Duration::from_millis(u64::from(uuid::Uuid::new_v4().as_bytes()[0]) * 4);
         if cancelled
             .run_until_cancelled(tokio::time::sleep(delay))
