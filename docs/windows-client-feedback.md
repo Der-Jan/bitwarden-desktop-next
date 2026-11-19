@@ -17,7 +17,7 @@ shown in the panel. Linux continues to use its existing environment configuratio
 The compact proxy section shows its external source and an action to open Windows
 proxy settings. Read-only connection values are under **Connection details**, in
 aligned label/value columns; authentication actions are separate. Theme and zoom
-controls appear in **Appearance** at the bottom of Settings.
+controls appear in the **Appearance** tab.
 
 ## Browser detection and tray defaults
 
@@ -99,3 +99,15 @@ cannot be linked with an application built with LTO disabled. App-only code
 generation units may be increased with `cargo rustc ... -- -C codegen-units=16`
 while retaining the existing thin-LTO mode.
 Distribute just the executable when the user already has the Visual C++ runtime.
+
+## Settings tabs
+
+Settings are grouped into General (language, URL matching, desktop behavior),
+Security (screen capture, account locks/unlock, clipboard and organization policies),
+Integrations (browser and SSH), Appearance (theme, zoom and website icons) and
+Connection (account connection check, server/mTLS and proxy). The tab bar stays
+visible while content scrolls; tabs retain separate scroll positions while Settings
+is open.
+
+The tabbed layout passed a Linux production build and a visual navigation check
+of all five tabs in an isolated Xvfb desktop using an empty synthetic profile.

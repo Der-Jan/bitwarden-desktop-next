@@ -784,3 +784,6 @@ vault-sort-raw-url = URL (full saved value)
 vault-sort-base-domain = Base domain
 vault-sort-ascending = Ascending
 vault-sort-descending = Descending
+
+settings-tab-general = General
+settings-tab-connection = Connection

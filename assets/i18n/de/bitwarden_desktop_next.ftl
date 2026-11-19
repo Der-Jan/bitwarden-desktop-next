@@ -672,3 +672,6 @@ ssh-agent-setup-copied = SSH_AUTH_SOCK-Befehl kopiert
 ssh-approval-bound-once = Der Host-Schlüssel ist verifiziert, diese Signaturanfrage ist aber nicht hostgebunden. Nur einmalige Freigabe möglich.
 
 ssh-approval-window-open = SSH-Freigabe wartet im Bestätigungsfenster. Esc bricht die Anfrage ab.
+
+settings-tab-general = Allgemein
+settings-tab-connection = Verbindung

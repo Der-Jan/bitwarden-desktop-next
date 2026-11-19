@@ -174,309 +174,330 @@ impl Application {
             [640., initial_height],
             |this, ui| {
                 let app = this;
+                let tab_id = Id::unique("settings-selected-tab");
+                let mut tab = ui.ctx().data(|data| data.get_temp::<SettingsTab>(tab_id)).unwrap_or_default();
+                let tabs_top = ui.cursor().top();
+                ui.horizontal_wrapped(|ui| {
+                    for item in SettingsTab::ALL {
+                        ui.selectable_value(&mut tab, item, item.label());
+                    }
+                });
+                ui.ctx().data_mut(|data| data.insert_temp(tab_id, tab));
+                ui.separator();
+                let tabs_height = ui.cursor().top() - tabs_top;
                 let scroll = egui::ScrollArea::vertical()
+                    .id_salt(("settings-scroll", tab))
                     .auto_shrink([false, false])
                     .scroll_bar_visibility(
                         egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
                     )
                     .show(ui, |ui| {
-                        ui.heading("General");
-                        let previous_language = app.core.settings.language.clone();
-                        egui::ComboBox::from_id_salt("language")
-                            .selected_text(if app.core.settings.language.is_empty() {
-                                "System language".into()
-                            } else {
-                                services::i18n::language_label(&app.core.settings.language)
-                            })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(
-                                    &mut app.core.settings.language,
-                                    String::new(),
-                                    "System language",
-                                );
-                                for language in services::i18n::available_languages() {
-                                    let tag = language.to_string();
-                                    ui.selectable_value(
-                                        &mut app.core.settings.language,
-                                        tag.clone(),
-                                        services::i18n::language_label(&tag),
-                                    );
-                                }
-                            });
-                        if previous_language != app.core.settings.language {
-                            if app.core.settings.language.is_empty() {
-                                services::i18n::init();
-                            } else if let Ok(tag) = app.core.settings.language.parse() {
-                                services::i18n::set_language(tag);
-                            }
-                            app.core.refilter();
-                            changed = true;
-                        }
-                        #[cfg(any(target_os = "windows", target_os = "macos"))]
-                        {
-                            changed |= ui
-                                .checkbox(
-                                    &mut app.core.settings.allow_screenshots,
-                                    "Allow screenshots",
-                                )
-                                .changed();
-                        }
-                        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-                        {
-                            ui.weak("Screen capture exclusion is unavailable on Linux.");
-                        }
-
-                        ui.label("Default URL matching");
-                        egui::ComboBox::from_id_salt("default-uri-matching")
-                            .selected_text(app.core.settings.uri_match_default.map(|mode| services::uri_matching::LABELS[mode as usize]).unwrap_or("Base domain (standard)"))
-                            .show_ui(ui, |ui| {
-                                changed |= ui.selectable_value(&mut app.core.settings.uri_match_default, None, "Base domain (standard)").changed();
-                                for (index,label) in services::uri_matching::LABELS.iter().enumerate().skip(1) {
-                                    changed |= ui.selectable_value(&mut app.core.settings.uri_match_default, services::uri_matching::from_number(Some(index as u64)), *label).changed();
-                                }
-                            });
-                        ui.weak("Used in this app for URLs without an explicit rule. Organization defaults take precedence. Other clients keep their own defaults. Use Change matching to save explicit rules across clients.");
-                        ui.separator();
-                        ui.heading("Desktop");
-                        changed |= ui
-                            .checkbox(
-                                &mut app.core.settings.show_tray_icon,
-                                super::labels::text("Show tray icon"),
-                            )
-                            .changed();
-                        changed |= ui
-                            .checkbox(
-                                &mut app.core.settings.minimize_to_tray,
-                                super::labels::text("Minimize to tray"),
-                            )
-                            .changed();
-                        changed |= ui
-                            .checkbox(
-                                &mut app.core.settings.close_to_tray,
-                                super::labels::text("Close to tray"),
-                            )
-                            .changed();
-                        let mut open_at_login = app.core.settings.open_at_login;
-                        if ui.add_enabled(services::autostart::SUPPORTED && !app.core.autostart_busy && !crate::paths::is_demo(), egui::Checkbox::new(&mut open_at_login, super::labels::text("Open Bitwarden at device login"))).changed() {
-                            app.core.set_open_at_login(open_at_login);
-                        }
-                        if app.core.autostart_busy { ui.spinner(); }
-                        if let Some(error) = &app.core.autostart_error { ui.colored_label(ui.visuals().error_fg_color, error); }
-                        ui.weak("Opens the app after desktop login using your existing unlock settings. No tray support is required. The app uses your platform's proxy settings.");
-                        ui.separator();
-                        ui.heading(super::labels::text("Security"));
-                        if let Some(uid) = app.core.active {
-                            let mut prefs = app.core.settings.preferences_for(&uid);
-                            let previous = prefs;
-                            duration(ui, "Lock after", &mut prefs.lock_after, LOCK_AFTER_PRESETS);
-                            duration(
-                                ui,
-                                "Log out after",
-                                &mut prefs.logout_after,
-                                LOGOUT_AFTER_PRESETS,
-                            );
-                            duration(
-                                ui,
-                                "Clear clipboard after",
-                                &mut prefs.clear_clipboard,
-                                CLEAR_CLIPBOARD_PRESETS,
-                            );
-                            ui.checkbox(
-                                &mut prefs.lock_on_system_lock,
-                                "Lock when system is locked",
-                            );
-                            ui.checkbox(
-                                &mut prefs.minimize_on_copy,
-                                super::labels::text("Hide to tray after copy"),
-                            );
-                            let os_enabled=app.core.manager.os_unlock_ref(&uid).is_some();
-                            ui.label(if os_enabled {"OS credential-store unlock: enabled"} else {"OS credential-store unlock: disabled"});
-                            if ui.add_enabled(!app.core.os_unlock_busy && app.core.manager.is_remote(&uid),egui::Button::new(if os_enabled {"Disable OS credential-store unlock"} else {"Enable OS credential-store unlock…"})).clicked() {
-                                if !os_enabled {
-                                    close_for_os_unlock=true;
-                                    if ui.ctx().viewport_id()!=egui::ViewportId::ROOT {ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);}
-                                    ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT,egui::ViewportCommand::Focus);
-                                }
-                                app.core.request(Request::ConfigureOsUnlock(!os_enabled));
-                            }
-                            if app.core.os_unlock_busy {ui.spinner();}
-                            ui.weak("For the account selected at startup, unlock automatically using this OS user's credential store. Later locks require an explicit Unlock click. Anyone with access to that unlocked credential store can unlock this vault. Enabling requires your master password; the password itself is never stored.");
-                            let pin_disabled = app.core.manager.policy_rules_for(&uid).pin_disabled;
-                            if pin_disabled {prefs.pin_unlock = false;}
-                            ui.add_enabled(
-                                false,
-                                egui::Checkbox::new(
-                                    &mut prefs.pin_unlock,
-                                    if pin_disabled {"PIN unlock disabled by organization"} else {"Unlock with PIN (not implemented)"},
-                                ),
-                            );
-                            ui.add_enabled(
-                                false,
-                                egui::Checkbox::new(
-                                    &mut prefs.touch_id_unlock,
-                                    "Biometric unlock (concept only)",
-                                ),
-                            );
-                            egui::ComboBox::from_id_salt("ssh-prompt")
-                                .selected_text(prefs.ssh_prompt_behavior.label())
-                                .show_ui(ui, |ui| {
-                                    for mode in SshPromptBehavior::ALL {
+                        match tab {
+                            SettingsTab::General => {
+                                ui.heading(crate::fl!("settings-tab-general"));
+                                let previous_language = app.core.settings.language.clone();
+                                egui::ComboBox::from_id_salt("language")
+                                    .selected_text(if app.core.settings.language.is_empty() {
+                                        "System language".into()
+                                    } else {
+                                        services::i18n::language_label(&app.core.settings.language)
+                                    })
+                                    .show_ui(ui, |ui| {
                                         ui.selectable_value(
-                                            &mut prefs.ssh_prompt_behavior,
-                                            *mode,
-                                            mode.label(),
+                                            &mut app.core.settings.language,
+                                            String::new(),
+                                            "System language",
                                         );
+                                        for language in services::i18n::available_languages() {
+                                            let tag = language.to_string();
+                                            ui.selectable_value(
+                                                &mut app.core.settings.language,
+                                                tag.clone(),
+                                                services::i18n::language_label(&tag),
+                                            );
+                                        }
+                                    });
+                                if previous_language != app.core.settings.language {
+                                    if app.core.settings.language.is_empty() {
+                                        services::i18n::init();
+                                    } else if let Ok(tag) = app.core.settings.language.parse() {
+                                        services::i18n::set_language(tag);
                                     }
-                                });
-                            if prefs != previous {
-                                app.core.settings.user_preferences.insert(uid, prefs);
-                                changed = true;
-                            }
-                        }
-                        ui.separator();
-                        ui.heading("Organization policies");
-                        if let Some(uid) = app.core.active.filter(|_|app.core.unlocked()) {
-                            let rules = app.core.manager.policy_rules_for(&uid);
-                            if app.core.remote() && app.core.manager.last_sync(&uid).is_none() {ui.weak("Synchronize this account to load organization policies.");}
-                            else if rules.summaries.is_empty() {ui.weak("No active organization policies in the latest sync.");}
-                            else {
-                                ui.weak("Applied from the latest synchronized account snapshot.");
-                                for (org,description) in &rules.summaries { ui.label(format!("{org}: {description}")); }
-                            }
-                        } else { ui.weak("Unlock an account to view its organization policies."); }
-                        ui.separator();
-                        ui.heading(super::labels::text("Browser integration"));
-                        changed |= ui.checkbox(&mut app.core.settings.browser_integration, "Allow browser unlock from this desktop app").changed();
-                        ui.weak("An unlocked desktop vault is required. Pair a browser once to allow future unlocks.");
-                        if !cfg!(target_os="linux") { ui.weak("Browser unlock is not yet available on this platform."); }
-                        ui.label(app.core.browser.status());
-                        if app.installed_browsers.is_empty() { ui.weak("No supported browser detected on this computer."); }
-                        egui::ComboBox::from_id_salt("browser-registration")
-                            .selected_text(if app.installed_browsers.is_empty() { "No browser installed" } else { app.browser_choice.label() }).show_ui(ui, |ui| {
-                                for &browser in &app.installed_browsers {
-                                    ui.selectable_value(&mut app.browser_choice, browser, browser.label());
+                                    app.core.refilter();
+                                    changed = true;
                                 }
-                            });
-                        if ui.small_button("Refresh browser list").clicked() {
-                            app.installed_browsers = services::browser_integration::Browser::installed();
-                            if !app.installed_browsers.contains(&app.browser_choice)
-                                && let Some(browser) = app.installed_browsers.first() { app.browser_choice = *browser; }
-                        }
-                        ui.add_enabled_ui(!app.core.browser_registration_busy, |ui| {
-                            if ui.add_enabled(cfg!(target_os="linux") && !app.installed_browsers.is_empty() && app.core.settings.browser_integration, egui::Button::new("Register selected browser")).clicked() { app.core.register_browser(app.browser_choice); }
-                            if ui.button("Restore previous browser registration").clicked() { app.core.restore_browser_registration(); }
-                            let count = app.core.browser.permanent_approvals();
-                            if ui.add_enabled(count > 0, egui::Button::new(format!("Forget saved approvals ({count})"))).clicked() { app.core.revoke_browser_approvals(); }
-                        });
-                        ui.weak("In the official extension, enable ‘Unlock with biometrics’. This build uses desktop approval for key release; OS verification requests are not supported.");
-                        ui.separator();
-                        ui.heading(super::labels::text("SSH agent"));
-                        changed |= ui
-                            .checkbox(
-                                &mut app.core.settings.ssh_agent,
-                                super::labels::text("Enable SSH agent"),
-                            )
-                            .changed();
-                        ui.label(app.core.ssh_agent.status());
-                        ui.weak("Supports SSH authentication and Git signing. Git signing requests have separate approvals.");
-                        let ssh_path = app.core.ssh_agent.path().display().to_string();
-                        if ui.add(egui::Label::new(egui::RichText::new(&ssh_path).monospace())
-                            .selectable(false).sense(egui::Sense::click()).wrap())
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text("Click to copy the SSH_AUTH_SOCK path")
-                            .clicked()
-                        {
-                            app.core.clipboard.copy(ssh_path, services::clipboard::Sensitivity::Normal);
-                            app.core.notify("SSH_AUTH_SOCK path copied", false);
-                        }
-                        ui.horizontal(|ui| {
-                            ui.monospace(app.core.ssh_agent.shell_setup());
-                            if ui.button("Copy setup").clicked() {
-                                app.core.clipboard.copy(
-                                    app.core.ssh_agent.shell_setup(),
-                                    services::clipboard::Sensitivity::Normal,
-                                );
+                                ui.label("Default URL matching");
+                                egui::ComboBox::from_id_salt("default-uri-matching")
+                                    .selected_text(app.core.settings.uri_match_default.map(|mode| services::uri_matching::LABELS[mode as usize]).unwrap_or("Base domain (standard)"))
+                                    .show_ui(ui, |ui| {
+                                        changed |= ui.selectable_value(&mut app.core.settings.uri_match_default, None, "Base domain (standard)").changed();
+                                        for (index,label) in services::uri_matching::LABELS.iter().enumerate().skip(1) {
+                                            changed |= ui.selectable_value(&mut app.core.settings.uri_match_default, services::uri_matching::from_number(Some(index as u64)), *label).changed();
+                                        }
+                                    });
+                                ui.weak("Used in this app for URLs without an explicit rule. Organization defaults take precedence. Other clients keep their own defaults. Use Change matching to save explicit rules across clients.");
+                                ui.separator();
+                                ui.heading("Desktop");
+                                changed |= ui
+                                    .checkbox(
+                                        &mut app.core.settings.show_tray_icon,
+                                        super::labels::text("Show tray icon"),
+                                    )
+                                    .changed();
+                                changed |= ui
+                                    .checkbox(
+                                        &mut app.core.settings.minimize_to_tray,
+                                        super::labels::text("Minimize to tray"),
+                                    )
+                                    .changed();
+                                changed |= ui
+                                    .checkbox(
+                                        &mut app.core.settings.close_to_tray,
+                                        super::labels::text("Close to tray"),
+                                    )
+                                    .changed();
+                                let mut open_at_login = app.core.settings.open_at_login;
+                                if ui.add_enabled(services::autostart::SUPPORTED && !app.core.autostart_busy && !crate::paths::is_demo(), egui::Checkbox::new(&mut open_at_login, super::labels::text("Open Bitwarden at device login"))).changed() {
+                                    app.core.set_open_at_login(open_at_login);
+                                }
+                                if app.core.autostart_busy { ui.spinner(); }
+                                if let Some(error) = &app.core.autostart_error { ui.colored_label(ui.visuals().error_fg_color, error); }
+                                ui.weak("Opens the app after desktop login using your existing unlock settings. No tray support is required. The app uses your platform's proxy settings.");
                             }
-                        });
-                        if app.core.remote()
-                            && ui
-                                .button("Test account connection (without sync)")
-                                .clicked()
-                        {
-                            app.core.probe_account();
-                        }
-                        if ui.button("Server / mTLS settings").clicked() {
-                            app.profile_open = true;
-                            app.core.ensure_profiles();
-                            if let Some(id) = app
-                                .core
-                                .active
-                                .and_then(|uid| app.core.manager.profile_for(&uid))
-                            {
-                                app.core.profile =
-                                    app.core.profiles.as_ref().and_then(|s| s.get(id));
-                            }
-                        }
-                        ui.separator();
-                        ui.heading(super::labels::text("Appearance"));
-                        ui.label(crate::fl!("settings-appearance-theme-heading"));
-                        egui::ComboBox::from_id_salt("theme")
-                            .selected_text(super::labels::text(
-                                &app.core.settings.theme.to_string(),
-                            ))
-                            .show_ui(ui, |ui| {
-                                for theme in crate::theme::ThemePreference::ALL {
+                            SettingsTab::Security => {
+                                ui.heading(super::labels::text("Security"));
+                                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                                {
                                     changed |= ui
-                                        .selectable_value(
-                                            &mut app.core.settings.theme,
-                                            theme,
-                                            super::labels::text(&theme.to_string()),
+                                        .checkbox(
+                                            &mut app.core.settings.allow_screenshots,
+                                            "Allow screenshots",
                                         )
                                         .changed();
                                 }
-                            });
-                        ui.horizontal(|ui| {
-                            ui.label(format!(
-                                "Zoom: {:.0}%",
-                                app.core.settings.zoom_factor.scale() * 100.
-                            ));
-                            if ui.button("−").clicked() {
-                                changed |= app.core.settings.zoom_factor.step_out();
+                                #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+                                {
+                                    ui.weak("Screen capture exclusion is unavailable on Linux.");
+                                }
+
+                                if let Some(uid) = app.core.active {
+                                    let mut prefs = app.core.settings.preferences_for(&uid);
+                                    let previous = prefs;
+                                    duration(ui, "Lock after", &mut prefs.lock_after, LOCK_AFTER_PRESETS);
+                                    duration(
+                                        ui,
+                                        "Log out after",
+                                        &mut prefs.logout_after,
+                                        LOGOUT_AFTER_PRESETS,
+                                    );
+                                    duration(
+                                        ui,
+                                        "Clear clipboard after",
+                                        &mut prefs.clear_clipboard,
+                                        CLEAR_CLIPBOARD_PRESETS,
+                                    );
+                                    ui.checkbox(
+                                        &mut prefs.lock_on_system_lock,
+                                        "Lock when system is locked",
+                                    );
+                                    ui.checkbox(
+                                        &mut prefs.minimize_on_copy,
+                                        super::labels::text("Hide to tray after copy"),
+                                    );
+                                    let os_enabled=app.core.manager.os_unlock_ref(&uid).is_some();
+                                    ui.label(if os_enabled {"OS credential-store unlock: enabled"} else {"OS credential-store unlock: disabled"});
+                                    if ui.add_enabled(!app.core.os_unlock_busy && app.core.manager.is_remote(&uid),egui::Button::new(if os_enabled {"Disable OS credential-store unlock"} else {"Enable OS credential-store unlock…"})).clicked() {
+                                        if !os_enabled {
+                                            close_for_os_unlock=true;
+                                            if ui.ctx().viewport_id()!=egui::ViewportId::ROOT {ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);}
+                                            ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT,egui::ViewportCommand::Focus);
+                                        }
+                                        app.core.request(Request::ConfigureOsUnlock(!os_enabled));
+                                    }
+                                    if app.core.os_unlock_busy {ui.spinner();}
+                                    ui.weak("For the account selected at startup, unlock automatically using this OS user's credential store. Later locks require an explicit Unlock click. Anyone with access to that unlocked credential store can unlock this vault. Enabling requires your master password; the password itself is never stored.");
+                                    let pin_disabled = app.core.manager.policy_rules_for(&uid).pin_disabled;
+                                    if pin_disabled {prefs.pin_unlock = false;}
+                                    ui.add_enabled(
+                                        false,
+                                        egui::Checkbox::new(
+                                            &mut prefs.pin_unlock,
+                                            if pin_disabled {"PIN unlock disabled by organization"} else {"Unlock with PIN (not implemented)"},
+                                        ),
+                                    );
+                                    ui.add_enabled(
+                                        false,
+                                        egui::Checkbox::new(
+                                            &mut prefs.touch_id_unlock,
+                                            "Biometric unlock (concept only)",
+                                        ),
+                                    );
+                                    egui::ComboBox::from_id_salt("ssh-prompt")
+                                        .selected_text(prefs.ssh_prompt_behavior.label())
+                                        .show_ui(ui, |ui| {
+                                            for mode in SshPromptBehavior::ALL {
+                                                ui.selectable_value(
+                                                    &mut prefs.ssh_prompt_behavior,
+                                                    *mode,
+                                                    mode.label(),
+                                                );
+                                            }
+                                        });
+                                    if prefs != previous {
+                                        app.core.settings.user_preferences.insert(uid, prefs);
+                                        changed = true;
+                                    }
+                                }
+                                ui.separator();
+                                ui.heading("Organization policies");
+                                if let Some(uid) = app.core.active.filter(|_|app.core.unlocked()) {
+                                    let rules = app.core.manager.policy_rules_for(&uid);
+                                    if app.core.remote() && app.core.manager.last_sync(&uid).is_none() {ui.weak("Synchronize this account to load organization policies.");}
+                                    else if rules.summaries.is_empty() {ui.weak("No active organization policies in the latest sync.");}
+                                    else {
+                                        ui.weak("Applied from the latest synchronized account snapshot.");
+                                        for (org,description) in &rules.summaries { ui.label(format!("{org}: {description}")); }
+                                    }
+                                } else { ui.weak("Unlock an account to view its organization policies."); }
                             }
-                            if ui.button("+").clicked() {
-                                changed |= app.core.settings.zoom_factor.step_in();
+                            SettingsTab::Integrations => {
+                                ui.heading(super::labels::text("Browser integration"));
+                                changed |= ui.checkbox(&mut app.core.settings.browser_integration, "Allow browser unlock from this desktop app").changed();
+                                ui.weak("An unlocked desktop vault is required. Pair a browser once to allow future unlocks.");
+                                if !cfg!(target_os="linux") { ui.weak("Browser unlock is not yet available on this platform."); }
+                                ui.label(app.core.browser.status());
+                                if app.installed_browsers.is_empty() { ui.weak("No supported browser detected on this computer."); }
+                                egui::ComboBox::from_id_salt("browser-registration")
+                                    .selected_text(if app.installed_browsers.is_empty() { "No browser installed" } else { app.browser_choice.label() }).show_ui(ui, |ui| {
+                                        for &browser in &app.installed_browsers {
+                                            ui.selectable_value(&mut app.browser_choice, browser, browser.label());
+                                        }
+                                    });
+                                if ui.small_button("Refresh browser list").clicked() {
+                                    app.installed_browsers = services::browser_integration::Browser::installed();
+                                    if !app.installed_browsers.contains(&app.browser_choice)
+                                        && let Some(browser) = app.installed_browsers.first() { app.browser_choice = *browser; }
+                                }
+                                ui.add_enabled_ui(!app.core.browser_registration_busy, |ui| {
+                                    if ui.add_enabled(cfg!(target_os="linux") && !app.installed_browsers.is_empty() && app.core.settings.browser_integration, egui::Button::new("Register selected browser")).clicked() { app.core.register_browser(app.browser_choice); }
+                                    if ui.button("Restore previous browser registration").clicked() { app.core.restore_browser_registration(); }
+                                    let count = app.core.browser.permanent_approvals();
+                                    if ui.add_enabled(count > 0, egui::Button::new(format!("Forget saved approvals ({count})"))).clicked() { app.core.revoke_browser_approvals(); }
+                                });
+                                ui.weak("In the official extension, enable ‘Unlock with biometrics’. This build uses desktop approval for key release; OS verification requests are not supported.");
+                                ui.separator();
+                                ui.heading(super::labels::text("SSH agent"));
+                                changed |= ui
+                                    .checkbox(
+                                        &mut app.core.settings.ssh_agent,
+                                        super::labels::text("Enable SSH agent"),
+                                    )
+                                    .changed();
+                                ui.label(app.core.ssh_agent.status());
+                                ui.weak("Supports SSH authentication and Git signing. Git signing requests have separate approvals.");
+                                let ssh_path = app.core.ssh_agent.path().display().to_string();
+                                if ui.add(egui::Label::new(egui::RichText::new(&ssh_path).monospace())
+                                    .selectable(false).sense(egui::Sense::click()).wrap())
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                    .on_hover_text("Click to copy the SSH_AUTH_SOCK path")
+                                    .clicked()
+                                {
+                                    app.core.clipboard.copy(ssh_path, services::clipboard::Sensitivity::Normal);
+                                    app.core.notify("SSH_AUTH_SOCK path copied", false);
+                                }
+                                ui.horizontal(|ui| {
+                                    ui.monospace(app.core.ssh_agent.shell_setup());
+                                    if ui.button("Copy setup").clicked() {
+                                        app.core.clipboard.copy(
+                                            app.core.ssh_agent.shell_setup(),
+                                            services::clipboard::Sensitivity::Normal,
+                                        );
+                                    }
+                                });
                             }
-                            if ui.button("Reset").clicked() {
-                                changed |= app.core.settings.zoom_factor.reset();
+                            SettingsTab::Appearance => {
+                                ui.heading(super::labels::text("Appearance"));
+                                ui.label(crate::fl!("settings-appearance-theme-heading"));
+                                egui::ComboBox::from_id_salt("theme")
+                                    .selected_text(super::labels::text(
+                                        &app.core.settings.theme.to_string(),
+                                    ))
+                                    .show_ui(ui, |ui| {
+                                        for theme in crate::theme::ThemePreference::ALL {
+                                            changed |= ui
+                                                .selectable_value(
+                                                    &mut app.core.settings.theme,
+                                                    theme,
+                                                    super::labels::text(&theme.to_string()),
+                                                )
+                                                .changed();
+                                        }
+                                    });
+                                ui.horizontal(|ui| {
+                                    ui.label(format!(
+                                        "Zoom: {:.0}%",
+                                        app.core.settings.zoom_factor.scale() * 100.
+                                    ));
+                                    if ui.button("−").clicked() {
+                                        changed |= app.core.settings.zoom_factor.step_out();
+                                    }
+                                    if ui.button("+").clicked() {
+                                        changed |= app.core.settings.zoom_factor.step_in();
+                                    }
+                                    if ui.button("Reset").clicked() {
+                                        changed |= app.core.settings.zoom_factor.reset();
+                                    }
+                                });
+                                ui.add_space(8.);
+                                changed |= ui
+                                    .checkbox(
+                                        &mut app.core.settings.show_favicons,
+                                        super::labels::text("Show website icons"),
+                                    )
+                                    .changed();
+                                ui.weak("Website icons download from your configured server as entries become visible, then reuse the encrypted local cache.");
+                                if app.core.settings.show_favicons && let Some(uid) = app.core.active {
+                                    let (loaded, pending, failed) = app.core.favicon.counts(&uid);
+                                    ui.weak(format!("Icons loaded: {loaded} · Downloading: {pending} · Unavailable: {failed}"));
+                                    if let Some(error) = app.core.favicon.failure_message(&uid) {
+                                        ui.weak(error);
+                                        ui.weak("Failed downloads retry automatically with backoff.");
+                                    }
+                                    if ui.button("Retry unavailable website icons").clicked() {
+                                        app.core.favicon.retry_missing(&uid);
+                                        ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                                    }
+                                }
                             }
-                        });
-                        ui.add_space(8.);
-                        changed |= ui
-                            .checkbox(
-                                &mut app.core.settings.show_favicons,
-                                super::labels::text("Show website icons"),
-                            )
-                            .changed();
-                        ui.weak("Website icons download from your configured server as entries become visible, then reuse the encrypted local cache.");
-                        if app.core.settings.show_favicons && let Some(uid) = app.core.active {
-                            let (loaded, pending, failed) = app.core.favicon.counts(&uid);
-                            ui.weak(format!("Icons loaded: {loaded} · Downloading: {pending} · Unavailable: {failed}"));
-                            if let Some(error) = app.core.favicon.failure_message(&uid) {
-                                ui.weak(error);
-                                ui.weak("Failed downloads retry automatically with backoff.");
+                            SettingsTab::Connection => {
+                                ui.heading(crate::fl!("settings-tab-connection"));
+                                if app.core.remote()
+                                    && ui
+                                        .button("Test account connection (without sync)")
+                                        .clicked()
+                                {
+                                    app.core.probe_account();
+                                }
+                                if ui.button("Server / mTLS settings").clicked() {
+                                    app.profile_open = true;
+                                    app.core.ensure_profiles();
+                                    if let Some(id) = app
+                                        .core
+                                        .active
+                                        .and_then(|uid| app.core.manager.profile_for(&uid))
+                                    {
+                                        app.core.profile =
+                                            app.core.profiles.as_ref().and_then(|s| s.get(id));
+                                    }
+                                }
+                                ui.heading("Proxy");
+                                if let Some(broker) = app.core.proxy_broker() {
+                                    proxy_settings(ui, &broker);
+                                }
                             }
-                            if ui.button("Retry unavailable website icons").clicked() {
-                                app.core.favicon.retry_missing(&uid);
-                                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
-                            }
-                        }
-                        ui.separator();
-                        ui.heading("Proxy");
-                        if let Some(broker) = app.core.proxy_broker() {
-                            proxy_settings(ui, &broker);
                         }
                     });
-                let height = scroll.content_size.y;
+                let height = tabs_height + scroll.content_size.y;
                 let height_id = Id::unique("settings-content-height");
                 let resize_id = Id::unique("settings-resize-state");
                 // Wayland can supply monitor/configure information after the
@@ -789,6 +810,34 @@ impl Application {
         }
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+enum SettingsTab {
+    #[default]
+    General,
+    Security,
+    Integrations,
+    Appearance,
+    Connection,
+}
+impl SettingsTab {
+    const ALL: [Self; 5] = [
+        Self::General,
+        Self::Security,
+        Self::Integrations,
+        Self::Appearance,
+        Self::Connection,
+    ];
+    fn label(self) -> String {
+        match self {
+            Self::General => crate::fl!("settings-tab-general"),
+            Self::Security => crate::fl!("settings-tab-security"),
+            Self::Integrations => crate::fl!("settings-tab-integrations"),
+            Self::Appearance => crate::fl!("settings-tab-appearance"),
+            Self::Connection => crate::fl!("settings-tab-connection"),
+        }
+    }
+}
+
 fn proxy_settings(ui: &mut egui::Ui, broker: &services::accounts::proxy::Broker) {
     ui.horizontal_wrapped(|ui| {
         ui.strong("Source:");
