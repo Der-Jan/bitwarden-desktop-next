@@ -1,14 +1,14 @@
-# Browser integration on Linux
+# Browser integration
 
-The first target is Helium. Settings → Browser integration provides opt-in
-registration for Helium, Chrome, Chromium and Firefox. No registration is made
-on application startup or during a build. Vivaldi and Brave are not registration
-targets in this milestone.
+Settings → Integrations provides opt-in browser registration. Linux supports
+Helium, Edge, Chrome, Chromium and Firefox; Windows supports Edge, Chrome,
+Chromium and Firefox. No registration is made on application startup or during
+a build. Vivaldi and Brave are not registration targets.
 
 ## Trying it
 
 1. Unlock the desired account in the desktop application.
-2. Enable **Allow browser unlock from this desktop app**, select **Helium**,
+2. Enable **Allow browser unlock from this desktop app**, select your installed browser,
    and press **Register selected browser**.
 3. Sign into the official Bitwarden extension using the same account and server.
    Enable its **Unlock with biometrics** setting. The extension's terminology
@@ -24,12 +24,12 @@ cache or configure its server/mTLS transport. The extension still manages those
 independently. The desktop must already be unlocked; a locked desktop is not
 unlocked by a browser request. This is shared key access, not server SSO.
 
-Use **Restore previous browser registration** to disable integration and restore
+Use **Undo browser connection setup** to disable integration and restore
 the previous native host manifest. Existing official desktop registrations are
 backed up before replacement. If another application has subsequently changed
 the manifest, restoration leaves it alone and retains the backup.
 
-## Installation and transport
+## Linux installation and transport
 
 The package includes `bitwarden-browser-proxy` beside the GUI executable. A
 private launcher in the application data directory selects this executable,
@@ -169,3 +169,67 @@ The native test passed with EGL under Xvfb (GLX disabled). Raw Xvfb with GLX
 failed when repeatedly recreating child windows with `GLXBadWindow`; this is an
 unresolved X11/GLX renderer limitation, not a passed acceptance check. The actual
 KDE preview uses Wayland/EGL.
+
+## Windows Native Messaging
+
+Under Settings → Integrations, enable browser unlock, choose an installed browser
+and use **Register selected browser**. Edge, Chrome, Chromium and Firefox have
+per-user registry targets. Helium is not yet a Windows registration target.
+The standalone desktop EXE installs a private host copy named
+`browser-host/bitwarden-browser-proxy.exe` with its profile-specific configuration.
+It enters a bounded stdio relay before initializing the GUI, logging or any vault
+profile. No installer or separately downloaded helper EXE is needed.
+
+Both native-host registry views are backed up before modification. Restoration
+compares the currently installed value, restores its exact original type/data or
+removes only this app's default value, and leaves external replacements alone.
+Per-browser manifests restrict access to the existing official extension ID list.
+Register again after moving or replacing the desktop EXE. If Windows locks the
+running host during an update, close the browser and repeat registration.
+
+The named pipe has an explicit owner/SYSTEM DACL, rejects remote clients and
+uses first-instance protection. OS-reported peer PIDs, user SIDs and executable
+paths are checked in both directions; the host and desktop executable contents
+must match. The native host verifies the signed browser executable and its signed
+original filename. It accepts only a direct browser parent or one Windows system
+command-shell intermediary and checks creation times to reject reused parent PIDs.
+The shell is pinned to the OS-protected system directory returned by Windows;
+copied shells are rejected.
+This supports Windows’ catalogue signatures and localized shell version resources.
+It additionally binds both stdin/stdout pipe creators to that browser PID; a
+parent PID alone is insufficient to authenticate a Windows caller. Process handles
+are held for the connection lifetime. Pipe-client impersonation is restricted to
+identification level.
+
+Encrypted SDK/legacy messages, desktop approval, account matching, revocation and
+saved browser grants use the existing shared implementation. The extension's
+“biometrics” wording still means desktop approval; this port does not add Windows
+Hello. It neither enables OpenSSH services nor overrides enterprise browser policy.
+Unsigned browser builds or policies blocking user-level native hosts can prevent
+registration/connection.
+
+The Windows production EXE supports `--check-windows-browser` for synthetic checks
+of registry backup/restore, origin parsing, private-pipe framing/peer identities,
+Edge signatures, renamed executable rejection and unrecognized host callers. It
+opens no vault profile. The optional explicit `--browser-fixture <directory>` check
+uses an isolated Edge profile and synthetic Native Messaging extension; it restores
+the temporary Edge host registration even on timeout. It has no vault/key handler.
+The fixture public identity key is derived from the official public CRX; the fixture
+worker is synthetic and uses no real browser profile or login. The reproducible
+fixture and command are in [crates/desktop/fixtures/windows-browser](../crates/desktop/fixtures/windows-browser/README.md).
+
+Protocol references: [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging),
+[Firefox Native Messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging).
+
+### Windows verification (2026-11-20)
+
+The optimized MSVC production EXE passed the synthetic checks above and a real
+Microsoft Edge 157 native-messaging exchange using the isolated fixture. This
+exercised production registration/restoration, the system-shell launch path,
+browser/host authentication and bidirectional relay. Both stdin/stdout pipe
+creators were confirmed to be the Edge process. The shared desktop code also
+built in the Ubuntu 24.04 production environment; no separate Cargo test binaries
+were compiled for this change.
+
+The actual official extension's interactive login/settings/vault-unlock flow,
+other Windows browsers and Windows Hello remain outside this acceptance result.

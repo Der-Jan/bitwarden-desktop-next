@@ -1,4 +1,59 @@
 use super::*;
+#[cfg(windows)]
+pub(super) async fn run(shared: Arc<Shared>, path: PathBuf) {
+    use std::os::windows::io::AsRawHandle;
+    let mut changes = shared.changes.subscribe();
+    loop {
+        while !shared.state.lock().unwrap().enabled {
+            if changes.changed().await.is_err() {
+                return;
+            }
+        }
+        let security = windows::Security::new();
+        let bound = security.and_then(|security| Ok((security.server(&path, true)?, security)));
+        match bound {
+            Ok((mut first, security)) => {
+                status(&shared, "Browser connection ready");
+                let slots = Arc::new(Semaphore::new(8));
+                let mut peers = tokio::task::JoinSet::new();
+                loop {
+                    tokio::select! {
+                        change = changes.changed() => { if change.is_err() || !shared.state.lock().unwrap().enabled { break; } },
+                        result = first.connect() => {
+                            if result.is_err() { break; }
+                            let Ok(next) = security.server(&path, false) else { break; };
+                            let stream = std::mem::replace(&mut first, next);
+                            let Ok(slot) = slots.clone().try_acquire_owned() else { continue; };
+                            let Ok((pid, helper)) = windows::pipe_peer(stream.as_raw_handle(), true) else { continue; };
+                            let shared = shared.clone();
+                            peers.spawn(async move {
+                                let _slot = slot;
+                                let expected = crate::paths::data_dir().join("browser-host/bitwarden-browser-proxy.exe");
+                                let Ok(Some((helper, parent, browser))) = tokio::task::spawn_blocking(move || {
+                                    verify_windows_peer(pid, helper, &expected)
+                                }).await else { return; };
+                                // Keep authenticated process handles alive throughout this connection.
+                                let _helper = helper;
+                                let _parent = parent;
+                                let _ = serve_verified(shared, stream, browser).await;
+                            });
+                        },
+                        _ = peers.join_next(), if !peers.is_empty() => {},
+                    }
+                }
+            }
+            Err(_) => {
+                status(
+                    &shared,
+                    "Browser pipe unavailable; another instance may be using it",
+                );
+                if changes.changed().await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
 #[cfg(target_os = "linux")]
 pub(super) async fn run(shared: Arc<Shared>, path: PathBuf) {
     let mut changes = shared.changes.subscribe();
@@ -39,7 +94,7 @@ pub(super) async fn run(shared: Arc<Shared>, path: PathBuf) {
         }
     }
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 pub(super) async fn run(shared: Arc<Shared>, _: PathBuf) {
     status(&shared, "Browser integration currently supports Linux");
 }
@@ -132,6 +187,16 @@ async fn serve(shared: Arc<Shared>, mut stream: tokio::net::UnixStream) -> Resul
         return Err("Unexpected browser helper process".into());
     }
     let browser = wire::browser_process(pid).ok_or("Unrecognized browser parent")?;
+    serve_verified(shared, stream, browser).await
+}
+async fn serve_verified<S>(
+    shared: Arc<Shared>,
+    mut stream: S,
+    browser: wire::BrowserProcess,
+) -> Result<(), String>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
     let hello = tokio::time::timeout(Duration::from_secs(3), wire::read_frame(&mut stream))
         .await
         .map_err(|_| "Browser handshake timed out")?
@@ -173,7 +238,7 @@ async fn serve(shared: Arc<Shared>, mut stream: tokio::net::UnixStream) -> Resul
     wire::write_frame(&mut stream, b"{\"command\":\"connected\"}")
         .await
         .map_err(|_| "Browser disconnected")?;
-    let (mut read, mut write) = stream.into_split();
+    let (mut read, mut write) = tokio::io::split(stream);
     let (outgoing, mut output) = tokio::sync::mpsc::channel::<Vec<u8>>(32);
     let sdk = sdk_ipc::Peer::new(connection.clone(), outgoing.clone()).await?;
     let mut legacy = None::<Arc<legacy::Channel>>;
@@ -250,4 +315,23 @@ mod tests {
         assert_eq!(std::fs::read(file).unwrap(), b"keep");
         std::fs::remove_dir_all(root).unwrap();
     }
+}
+
+#[cfg(windows)]
+pub(super) fn verify_windows_peer(
+    pid: u32,
+    helper: windows::Process,
+    expected: &std::path::Path,
+) -> Option<(windows::Process, windows::Process, wire::BrowserProcess)> {
+    if helper.path != expected.canonicalize().ok()? {
+        return None;
+    }
+    let app = std::env::current_exe().ok()?;
+    if openssl::sha::sha256(&std::fs::read(&helper.path).ok()?)
+        != openssl::sha::sha256(&std::fs::read(app).ok()?)
+    {
+        return None;
+    }
+    let (parent, browser) = windows::browser_process(pid)?;
+    Some((helper, parent, browser))
 }

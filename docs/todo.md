@@ -123,8 +123,8 @@ work can be distinguished from missing features. See [architecture](architecture
 - [x] **Tray lifecycle and single-instance wake.** Linux symbolic icon and native
   surface destruction/recreation for hide/restore, retaining Core rather than an
   invisible helper window. The broader desktop matrix remains open.
-- [x] **Browser native-messaging integration.** Registration, account-bound
-  approvals/pairing and key release. The extension's biometric-unlock setting
+- [x] **Browser native-messaging integration.** Linux and Windows registration,
+  account-bound approvals/pairing and key release. The extension's biometric-unlock setting
   currently invokes desktop approval, not fresh OS biometric verification.
   See [browser integration](browser-integration.md).
 - [x] **Browser approval and collection-dialog GLX workarounds.** These dialogs

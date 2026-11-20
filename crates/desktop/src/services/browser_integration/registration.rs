@@ -159,7 +159,18 @@ fn sh(value: &Path) -> Result<String, String> {
     Ok(format!("'{}'", value.replace('\'', "'\\''")))
 }
 pub fn install(browser: Browser, socket: &Path) -> Result<String, String> {
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        super::windows_registration::install(browser, socket)
+    }
+    #[cfg(not(windows))]
+    {
+        install_unix(browser, socket)
+    }
+}
+#[cfg(not(windows))]
+fn install_unix(browser: Browser, socket: &Path) -> Result<String, String> {
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         let _ = (browser, socket);
         return Err("Browser registration currently supports Linux".into());
@@ -246,7 +257,14 @@ fn install_at(
     ))
 }
 pub fn restore() -> Result<String, String> {
-    restore_at(&root())
+    #[cfg(windows)]
+    {
+        super::windows_registration::restore()
+    }
+    #[cfg(not(windows))]
+    {
+        restore_at(&root())
+    }
 }
 fn restore_at(root: &Path) -> Result<String, String> {
     let root = root.to_path_buf();

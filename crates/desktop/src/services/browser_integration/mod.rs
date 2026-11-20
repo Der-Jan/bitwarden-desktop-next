@@ -1,12 +1,24 @@
 //! Opt-in browser bridge. Native peers are process-checked and each key release
 //! requires a current, account-bound approval or saved pairing. No OS biometrics here.
-mod legacy;
-mod registration;
+#[cfg(windows)]
+pub mod host;
 #[cfg(windows)]
 mod installed;
+mod legacy;
+mod registration;
 mod sdk_ipc;
 mod server;
 mod trust;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+mod windows_check;
+#[cfg(windows)]
+mod windows_registration;
+#[cfg(windows)]
+pub(crate) fn check_windows() -> Result<(), Box<dyn std::error::Error>> {
+    windows_check::run()
+}
 pub mod wire;
 use crate::services::sdk::BrowserSession;
 pub use registration::{Browser, install as register, restore as restore_registration};
@@ -310,7 +322,12 @@ fn socket_path() -> PathBuf {
     directory.join(format!("browser-{suffix}.sock"))
 }
 
-#[cfg(any(test, not(unix)))]
+#[cfg(windows)]
+fn socket_path() -> PathBuf {
+    windows::pipe_path(&crate::paths::data_dir())
+}
+
+#[cfg(all(not(windows), any(test, not(unix))))]
 fn socket_path() -> PathBuf {
     std::env::temp_dir().join(format!("bw-browser-test-{}.sock", Uuid::new_v4()))
 }

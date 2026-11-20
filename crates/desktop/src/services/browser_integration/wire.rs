@@ -58,7 +58,6 @@ pub fn extension_origin(args: &[String]) -> Option<String> {
         _ => None,
     }
 }
-#[cfg(target_os = "linux")]
 pub struct BrowserProcess {
     pub label: String,
     pub executable: std::path::PathBuf,
@@ -97,4 +96,9 @@ pub fn browser_process(pid: u32) -> Option<BrowserProcess> {
         label: label.into(),
         executable: exe,
     })
+}
+
+#[cfg(windows)]
+pub fn browser_process(pid: u32) -> Option<BrowserProcess> {
+    super::windows::browser_process(pid).map(|(_, browser)| browser)
 }

@@ -111,7 +111,8 @@ Full list lives in [docs/todo.md](docs/todo.md). The big ones:
 - Registration, SSO, security-key 2FA and master-password-hint screens
 - **PIN unlock** and **biometrics** (Touch ID / Windows Hello / polkit)
 - **SSH agent** — opt-in Unix socket agent, active unlocked account, per-signature approvals and verified OpenSSH session binding; see [setup and limits](docs/ssh-agent-requirements.md).
-- **Browser integration**, **autotype**, native-messaging host
+- **Autotype**; browser native messaging and approval-based unlock are implemented
+  on Linux and Windows ([setup and limits](docs/browser-integration.md)).
 - **Send**: swap in-memory map for the SDK's `Repository<Send>`, add file sends
 - Broader OS integration and accessibility review
 - Many settings tabs are UI-only stubs that emit a "not supported yet" toast

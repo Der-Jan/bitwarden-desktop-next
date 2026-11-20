@@ -26,8 +26,24 @@ detection checks normal machine/per-user locations, PATH and App Paths in both
 registry views. A refresh button rescans the installed browser list. Helium is
 not offered merely because it is in the supported-browser enum.
 
-Browser detection does not implement Windows native messaging: browser unlock
-registration remains Linux-only and the UI states that limitation explicitly.
+Windows browser registration now uses per-user Native Messaging entries in both
+registry views for Edge, Chrome, Chromium and Firefox. Helium registration remains
+unavailable on Windows. The app creates its own host copy in its application data
+directory; distributing the standalone desktop EXE is sufficient. Re-register after
+moving/replacing the desktop EXE; close the browser first if the host is in use.
+
+The bridge uses an owner/SYSTEM-only, local named pipe. Both ends verify the peer
+process/user, and the host verifies a signed browser executable, its signed original
+filename and the browser ownership of its native-messaging stdin/stdout pipes.
+The Windows system command-shell intermediary is accepted for browser versions that
+use it. These checks supplement the existing current-account and approval checks;
+Windows Hello verification is not added by this port. The Windows OpenSSH agent
+service is unrelated to this connection.
+
+**Undo browser connection setup** restores the previous per-user native-host
+registration and preserves later changes made by another application. No machine
+registration or browser policy is changed. Browser/enterprise policies may still
+prohibit per-user Native Messaging.
 
 New settings default to showing the tray icon and minimizing to the tray.
 Explicitly saved preferences are preserved. Close-to-tray remains a separate
