@@ -408,15 +408,15 @@ impl Application {
                                     app.core.clipboard.copy(ssh_path, services::clipboard::Sensitivity::Normal);
                                     app.core.notify("SSH_AUTH_SOCK path copied", false);
                                 }
-                                ui.horizontal(|ui| {
-                                    ui.monospace(app.core.ssh_agent.shell_setup());
-                                    if ui.button("Copy setup").clicked() {
-                                        app.core.clipboard.copy(
-                                            app.core.ssh_agent.shell_setup(),
-                                            services::clipboard::Sensitivity::Normal,
-                                        );
-                                    }
-                                });
+                                let setup = app.core.ssh_agent.shell_setup();
+                                if ui.button(super::labels::text("Copy SSH_AUTH_SOCK command")).clicked() {
+                                    app.core.clipboard.copy(
+                                        setup.clone(),
+                                        services::clipboard::Sensitivity::Normal,
+                                    );
+                                    app.core.notify("SSH_AUTH_SOCK command copied", false);
+                                }
+                                ui.add(egui::Label::new(egui::RichText::new(setup).monospace()).wrap());
                             }
                             SettingsTab::Appearance => {
                                 ui.heading(super::labels::text("Appearance"));
