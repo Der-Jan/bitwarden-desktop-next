@@ -72,7 +72,12 @@ impl Browser {
                     "Chromium/Application/chromium.exe",
                 ],
                 Self::Firefox => &["Mozilla Firefox/firefox.exe"],
-                Self::Helium => &["Helium/Application/helium.exe", "Helium/helium.exe"],
+                Self::Helium => &[
+                    "imput/Helium/Application/chrome.exe",
+                    "Helium/Application/chrome.exe",
+                    "Helium/Application/helium.exe",
+                    "Helium/helium.exe",
+                ],
             };
             for variable in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
                 if let Some(root) = std::env::var_os(variable) {

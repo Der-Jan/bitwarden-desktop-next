@@ -29,14 +29,6 @@ fn load() -> Result<LoadedFonts, String> {
     if db.faces().next().is_none() {
         db.load_system_fonts();
     }
-    let mono_family = db
-        .faces()
-        .find(|f| f.monospaced)
-        .and_then(|f| f.families.first())
-        .map(|f| f.0.clone());
-    if let Some(family) = mono_family {
-        db.set_monospace_family(family);
-    }
     let families = [fontdb::Family::Name(&family), fontdb::Family::SansSerif];
     let id = db
         .query(&fontdb::Query {
@@ -103,20 +95,44 @@ fn load() -> Result<LoadedFonts, String> {
             family.push("system-symbols".into());
         }
     }
+    // A symbol font may set the fixed-pitch flag too (e.g. on Windows).
+    // Never choose the first `monospaced` face from filesystem enumeration.
+    #[cfg(windows)]
+    let mono_families = [
+        fontdb::Family::Name("Consolas"),
+        fontdb::Family::Name("Cascadia Mono"),
+        fontdb::Family::Name("Lucida Console"),
+        fontdb::Family::Name("Courier New"),
+        fontdb::Family::Monospace,
+    ];
+    #[cfg(not(windows))]
+    let mono_families = [
+        fontdb::Family::Name("DejaVu Sans Mono"),
+        fontdb::Family::Name("Liberation Mono"),
+        fontdb::Family::Name("Noto Sans Mono"),
+        fontdb::Family::Name("Menlo"),
+        fontdb::Family::Monospace,
+    ];
     if let Some(mono) = db.query(&fontdb::Query {
-        families: &[fontdb::Family::Monospace],
+        families: &mono_families,
         ..Default::default()
     }) && let Some(data) = db.with_face_data(mono, |bytes, index| {
         let mut data = FontData::from_owned(bytes.to_vec());
         data.index = index;
         data
     }) {
-        fonts.font_data.insert("desktop-mono".into(), data.into());
+        let name = format!(
+            "desktop-mono: {}",
+            db.face(mono)
+                .and_then(|face| face.families.first())
+                .map_or("system monospace", |family| family.0.as_str())
+        );
+        fonts.font_data.insert(name.clone(), data.into());
         fonts
             .families
             .entry(FontFamily::Monospace)
             .or_default()
-            .insert(0, "desktop-mono".into());
+            .insert(0, name);
     }
     let body = (points * 0.9).round().max(9.) * 96. / 72.;
     Ok((
@@ -213,4 +229,33 @@ fn kde_font() -> Option<(String, f32)> {
         }
     }
     None
+}
+
+/// Check actual installed text faces through the renderer, without opening a vault.
+pub(super) fn check() -> Result<(), String> {
+    let (definitions, description, _) = load()?;
+    let mut fonts = egui::epaint::text::Fonts::new(Default::default(), definitions.clone());
+    let ascii: String = (' '..='~').collect();
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        let names = &definitions.families[&family];
+        // Check each primary face alone: a fallback must not hide a broken choice.
+        let mut primary = definitions.clone();
+        primary
+            .families
+            .insert(family.clone(), vec![names[0].clone()]);
+        let mut primary = egui::epaint::text::Fonts::new(Default::default(), primary);
+        let id = FontId::new(14.0, family.clone());
+        if !primary.has_glyphs(&id, &ascii) || !fonts.has_glyphs(&id, &ascii) {
+            return Err(format!(
+                "Missing ASCII text glyphs in {family:?}: {}",
+                names[0]
+            ));
+        }
+        println!(
+            "{family:?}: {} — ASCII/UUID/fingerprint glyphs passed",
+            names.join(", ")
+        );
+    }
+    println!("Desktop font: {description}");
+    Ok(())
 }

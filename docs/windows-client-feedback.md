@@ -26,6 +26,13 @@ detection checks normal machine/per-user locations, PATH and App Paths in both
 registry views. A refresh button rescans the installed browser list. Helium is
 not offered merely because it is in the supported-browser enum.
 
+Helium discovery includes its Windows installer layout,
+`imput/Helium/Application/chrome.exe`, under both per-user and system install
+roots. Its executable is not named `helium.exe` in that layout. Detection and
+native-host support are separate: the Windows picker now explains Helium's
+existing registration restriction instead of leaving the disabled button
+unexplained. Missing installation files do not count as an installed browser.
+
 Windows browser registration now uses per-user Native Messaging entries in both
 registry views for Edge, Chrome, Chromium and Firefox. Helium registration remains
 unavailable on Windows. The app creates its own host copy in its application data
@@ -127,3 +134,25 @@ is open.
 
 The tabbed layout passed a Linux production build and a visual navigation check
 of all five tabs in an isolated Xvfb desktop using an empty synthetic profile.
+
+## Monospace fonts and identifiers
+
+Windows now chooses a named text face (Consolas, Cascadia Mono, Lucida Console,
+then Courier New) instead of selecting whichever installed face first reports
+fixed pitch. Symbol fonts can also report fixed pitch, making that old selection
+unsafe for UUIDs, certificate fingerprints, SSH details and generated passwords.
+The existing proportional text face remains the fallback if no listed mono face
+is available.
+
+The production EXE accepts `--check-fonts` without opening a vault. It validates
+printable ASCII in the primary proportional and mono faces independently of
+fallback fonts, then validates each complete font family through egui. It also
+reports the selected mono family. `--check-installed-browsers` reports discovery
+without opening the GUI or changing any browser registration.
+
+Verification on 2026-11-27: the optimized Ubuntu 24.04 and Windows builds both
+passed the production glyph check. Windows selected Consolas; Ubuntu selected
+DejaVu Sans Mono. A temporary Windows per-user Helium installation layout was
+recognized, and removing its executable removed that detection. These checks
+used the production EXEs without separate Cargo test binaries. The reported
+screen on the user's desktop has not been reproduced directly.

@@ -20,6 +20,19 @@ macro_rules! fl {
 }
 
 fn main() -> eframe::Result {
+    if std::env::args_os().any(|arg| arg == "--check-installed-browsers") {
+        for browser in services::browser_integration::Browser::installed() {
+            println!("{}", browser.label());
+        }
+        return Ok(());
+    }
+    if std::env::args_os().any(|arg| arg == "--check-fonts") {
+        let result = ui::check_fonts();
+        if let Err(error) = &result {
+            eprintln!("Font check failed: {error}");
+        }
+        std::process::exit(if result.is_ok() { 0 } else { 1 });
+    }
     if std::env::args_os().any(|arg| arg == "--check-ssh-import") {
         let ok = services::ssh_agent::check_import_protocol();
         println!("SSH import check: {}", if ok { "passed" } else { "FAILED" });

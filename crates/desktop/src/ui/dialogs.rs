@@ -380,6 +380,9 @@ impl Application {
                                 }
                                 ui.add_enabled_ui(!app.core.browser_registration_busy, |ui| {
                                     if ui.add_enabled(cfg!(any(target_os="linux", windows)) && !(cfg!(windows) && app.browser_choice == services::browser_integration::Browser::Helium) && !app.installed_browsers.is_empty() && app.core.settings.browser_integration, egui::Button::new("Register selected browser")).clicked() { app.core.register_browser(app.browser_choice); }
+                                    if cfg!(windows) && app.browser_choice == services::browser_integration::Browser::Helium {
+                                        ui.weak("Helium is detected, but browser unlock registration is not yet supported for Helium on Windows.");
+                                    }
                                     if ui.button("Undo browser connection setup").on_hover_text("Restores the previous browser connection, or removes this app’s registration if there was none.").clicked() { app.core.restore_browser_registration(); }
                                     let count = app.core.browser.permanent_approvals();
                                     if ui.add_enabled(count > 0, egui::Button::new(format!("Forget saved approvals ({count})"))).clicked() { app.core.revoke_browser_approvals(); }

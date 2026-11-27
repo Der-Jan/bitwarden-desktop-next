@@ -11,6 +11,9 @@ mod sends;
 mod tests;
 mod text_edit;
 mod typography;
+pub(crate) fn check_fonts() -> Result<(), String> {
+    typography::check()
+}
 mod vault;
 pub mod window_loop;
 use crate::{core::Core, domain::Screen, services};
