@@ -151,7 +151,11 @@ impl Application {
                         && ui
                             .add_enabled(
                                 !self.core.login.busy,
-                                egui::Button::new("Unlock with OS credential store"),
+                                egui::Button::new(if cfg!(windows) {
+                                    "Unlock with Windows Hello"
+                                } else {
+                                    "Unlock with OS credential store"
+                                }),
                             )
                             .clicked()
                     {

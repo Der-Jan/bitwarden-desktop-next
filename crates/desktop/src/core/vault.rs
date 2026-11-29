@@ -211,6 +211,10 @@ impl Core {
         ))
     }
     pub(super) fn request_action(&mut self, request: Request) {
+        if matches!(request, Request::ConfigureOsUnlock(true)) && !self.unlocked() {
+            self.notify(super::os_unlock::ENABLE_WHILE_LOCKED, true);
+            return;
+        }
         if let Some(batch) = &self.bulk_action {
             let expected = batch.targets.get(batch.completed).map(|(id, _)| *id);
             let valid = batch.waiting

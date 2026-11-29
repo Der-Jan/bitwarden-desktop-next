@@ -307,31 +307,43 @@ impl Application {
                                     let os_enabled=app.core.manager.os_unlock_ref(&uid).is_some();
                                     ui.label(if os_enabled {"OS credential-store unlock: enabled"} else {"OS credential-store unlock: disabled"});
                                     if ui.add_enabled(!app.core.os_unlock_busy && app.core.manager.is_remote(&uid),egui::Button::new(if os_enabled {"Disable OS credential-store unlock"} else {"Enable OS credential-store unlock…"})).clicked() {
-                                        if !os_enabled {
+                                        if !os_enabled && app.core.unlocked() {
                                             close_for_os_unlock=true;
                                             if ui.ctx().viewport_id()!=egui::ViewportId::ROOT {ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);}
                                             ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT,egui::ViewportCommand::Focus);
                                         }
                                         app.core.request(Request::ConfigureOsUnlock(!os_enabled));
                                     }
+                                    if let Some(notice) = &app.core.notice
+                                        && notice.text == crate::core::os_unlock::ENABLE_WHILE_LOCKED
+                                    {
+                                        ui.colored_label(ui.visuals().error_fg_color, &notice.text);
+                                    }
                                     if app.core.os_unlock_busy {ui.spinner();}
-                                    ui.weak("For the account selected at startup, unlock automatically using this OS user's credential store. Later locks require an explicit Unlock click. Anyone with access to that unlocked credential store can unlock this vault. Enabling requires your master password; the password itself is never stored.");
+                                    if cfg!(windows) {
+                                        ui.weak("Windows Hello asks for your PIN or biometrics before the app reads the saved vault key. The prompt opens at startup for the selected account. After locking, click Unlock with Windows Hello. Enabling requires your master password.");
+                                    } else {
+                                        ui.weak("For the account selected at startup, unlock automatically using this OS user's credential store. Later locks require an explicit Unlock click. Anyone with access to that unlocked credential store can unlock this vault. Enabling requires your master password; the password itself is never stored.");
+                                    }
                                     let pin_disabled = app.core.manager.policy_rules_for(&uid).pin_disabled;
                                     if pin_disabled {prefs.pin_unlock = false;}
-                                    ui.add_enabled(
-                                        false,
-                                        egui::Checkbox::new(
-                                            &mut prefs.pin_unlock,
-                                            if pin_disabled {"PIN unlock disabled by organization"} else {"Unlock with PIN (not implemented)"},
-                                        ),
-                                    );
-                                    ui.add_enabled(
-                                        false,
-                                        egui::Checkbox::new(
-                                            &mut prefs.touch_id_unlock,
-                                            "Biometric unlock (concept only)",
-                                        ),
-                                    );
+                                    #[cfg(not(windows))]
+                                    {
+                                        ui.add_enabled(
+                                            false,
+                                            egui::Checkbox::new(
+                                                &mut prefs.pin_unlock,
+                                                if pin_disabled {"PIN unlock disabled by organization"} else {"Unlock with PIN (not implemented)"},
+                                            ),
+                                        );
+                                        ui.add_enabled(
+                                            false,
+                                            egui::Checkbox::new(
+                                                &mut prefs.touch_id_unlock,
+                                                "Biometric unlock (concept only)",
+                                            ),
+                                        );
+                                    }
                                     egui::ComboBox::from_id_salt("ssh-prompt")
                                         .selected_text(prefs.ssh_prompt_behavior.label())
                                         .show_ui(ui, |ui| {

@@ -137,8 +137,12 @@ pub fn run() -> eframe::Result {
                 #[cfg(target_os = "windows")]
                 {
                     use raw_window_handle::HasWindowHandle;
+                    app.core.hello_window = None;
                     if let Ok(handle) = cc.window_handle() {
                         if let raw_window_handle::RawWindowHandle::Win32(handle) = handle.as_raw() {
+                            if surface == Surface::Main {
+                                app.core.hello_window = Some(handle.hwnd.get());
+                            }
                             app.core.native_menu = services::menu::attach_menu(
                                 handle.hwnd.get() as u64,
                                 &services::menu::menu_tree(),
@@ -151,6 +155,10 @@ pub fn run() -> eframe::Result {
             }),
         )?;
         wake.context(None);
+        #[cfg(windows)]
+        {
+            app.borrow_mut().as_mut().unwrap().core.hello_window = None;
+        }
         // Poll before choosing the next surface. No busy loop and no renderer
         // are needed while the tray is the application's only desktop presence.
         loop {

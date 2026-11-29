@@ -44,7 +44,8 @@ work can be distinguished from missing features. See [architecture](architecture
   Selective display for restricted fields remains open.
 - [x] **Optional OS credential-store unlock.** Startup unlock for the selected
   enrolled account, explicit Unlock after subsequent locks, and master-password
-  confirmation for enrollment. This does not implement fresh biometric verification.
+  confirmation for enrollment. On Windows, vault unlock requires a fresh Windows
+  Hello prompt for the enrolled account.
 - [x] **Classified credential-store diagnostics and transient read recovery.**
   Allowlisted causes without logging secret payloads; bounded fresh encrypted
   session retries for the reproduced session-decode/handshake failures. The
@@ -158,9 +159,8 @@ work can be distinguished from missing features. See [architecture](architecture
 - [ ] **Vaultwarden OIDC SSO** `[L]`: server-enabled browser authorization with
   bound state/nonce, PKCE and callbacks; not a direct SAML flow.
 - [ ] **PIN unlock** `[M]`: scoped wrapping and policy-aware enrollment/unlock.
-- [ ] **Fresh OS biometric verification** `[L / plan]`: Windows Hello, Touch ID
-  and Linux authentication, with actual hardware acceptance. Separate this from
-  the completed wallet unlock and browser approval features.
+- [ ] **OS verification beyond Windows desktop vault unlock** `[L / plan]`:
+  Touch ID, Linux authentication, and OS verification for browser approvals.
 
 ### Vault, sharing and certificates
 

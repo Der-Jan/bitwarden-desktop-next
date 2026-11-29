@@ -10,7 +10,7 @@ pub mod generator;
 mod incoming;
 pub mod merge;
 pub mod model;
-mod os_unlock;
+pub(crate) mod os_unlock;
 mod placement;
 mod profile;
 pub use profile::ProfileFiles;
@@ -171,6 +171,8 @@ pub struct Core {
     pub notice: Option<Notice>,
     pub loading: bool,
     pub os_unlock_busy: bool,
+    #[cfg(windows)]
+    pub(crate) hello_window: Option<isize>,
     startup_account_restored: bool,
     pub locking: HashSet<UserId>,
     pub removing: HashSet<UserId>,
@@ -283,6 +285,8 @@ impl Core {
             notice: None,
             loading: true,
             os_unlock_busy: false,
+            #[cfg(windows)]
+            hello_window: None,
             startup_account_restored: false,
             locking: HashSet::new(),
             removing: HashSet::new(),

@@ -8141,7 +8141,7 @@ async fn os_unlock_requires_fresh_authorization_preserves_keys_and_respects_manu
     manager
         .unlock_data_for(&uid)
         .unwrap()
-        .unlock_from_os_store(f.store.clone(), reference)
+        .unlock_from_saved_key(f.store.clone(), reference)
         .await
         .unwrap();
     assert!(manager.is_unlocked(&uid));
@@ -8216,7 +8216,7 @@ async fn os_unlock_requires_fresh_authorization_preserves_keys_and_respects_manu
         core.manager
             .unlock_data_for(&uid)
             .unwrap()
-            .unlock_from_os_store(f.store.clone(), reference)
+            .unlock_from_saved_key(f.store.clone(), reference)
             .await
             .is_err()
     );
@@ -8301,7 +8301,7 @@ async fn os_unlock_rejects_account_binding_changes_without_unlocking_the_sdk() {
         manager
             .unlock_data_for(&uid)
             .unwrap()
-            .unlock_from_os_store(f.store.clone(), reference)
+            .unlock_from_saved_key(f.store.clone(), reference)
             .await
             .is_err()
     );
@@ -8319,7 +8319,7 @@ async fn os_unlock_rejects_account_binding_changes_without_unlocking_the_sdk() {
         manager
             .unlock_data_for(&uid)
             .unwrap()
-            .unlock_from_os_store(f.store.clone(), reference)
+            .unlock_from_saved_key(f.store.clone(), reference)
             .await
             .is_err()
     );

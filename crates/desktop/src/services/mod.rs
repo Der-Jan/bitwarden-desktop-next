@@ -31,3 +31,6 @@ pub mod vault_navigation;
 pub mod ssh_agent;
 
 pub mod uri_matching;
+
+#[cfg(windows)]
+pub(crate) mod windows_hello;

@@ -167,6 +167,15 @@ impl UnlockData {
         self,
         store: ProfileStore,
         expected: Uuid,
+        #[cfg(windows)] _verified: crate::services::windows_hello::Verified,
+    ) -> Result<(), String> {
+        self.unlock_from_saved_key(store, expected).await
+    }
+
+    pub(in crate::services) async fn unlock_from_saved_key(
+        self,
+        store: ProfileStore,
+        expected: Uuid,
     ) -> Result<(), String> {
         self.session.ensure_unlocking()?;
         let uid = self.session.user_id();

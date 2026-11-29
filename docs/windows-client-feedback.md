@@ -44,7 +44,7 @@ process/user, and the host verifies a signed browser executable, its signed orig
 filename and the browser ownership of its native-messaging stdin/stdout pipes.
 The Windows system command-shell intermediary is accepted for browser versions that
 use it. These checks supplement the existing current-account and approval checks;
-Windows Hello verification is not added by this port. The Windows OpenSSH agent
+Browser requests use the desktop approval flow. The Windows OpenSSH agent
 service is unrelated to this connection.
 
 **Undo browser connection setup** restores the previous per-user native-host
@@ -156,3 +156,20 @@ DejaVu Sans Mono. A temporary Windows per-user Helium installation layout was
 recognized, and removing its executable removed that detection. These checks
 used the production EXEs without separate Cargo test binaries. The reported
 screen on the user's desktop has not been reproduced directly.
+
+
+## Windows Hello vault unlock
+
+Enable OS credential-store unlock for an unlocked server account in Settings →
+Security and confirm the master password. Enabling it with a locked vault shows
+an error in Settings. Enrollment checks that Windows Hello is available.
+
+The selected startup account requests verification automatically. After a manual
+or idle lock, use **Unlock with Windows Hello**. Windows chooses among the PIN and
+biometric methods configured for the signed-in user. Cancellation, policy blocks
+and failed verification leave the vault locked, with master-password unlock
+available. Existing enrolled accounts use the prompt after updating.
+
+The app checks Windows Hello consent before reading the account-bound vault key.
+Windows Credential Manager continues to protect the saved key under the Windows
+user account. The Hello prompt enforces consent in this app's unlock flow.
