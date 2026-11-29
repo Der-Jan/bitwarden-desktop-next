@@ -5,6 +5,41 @@ const FONT_VERSION: &str = "1.13.1";
 fn main() {
     generate_bootstrap_icons();
     embed_sdk_rev();
+    embed_windows_icon();
+}
+
+fn embed_windows_icon() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
+        || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
+    {
+        return;
+    }
+
+    let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR set");
+    let out_dir = std::env::var_os("OUT_DIR").expect("OUT_DIR set");
+    let assets = Path::new(&manifest_dir).join("../../assets");
+    let icon = assets.join("icon.ico");
+    let script = Path::new(&out_dir).join("app-icon.rc");
+    let resource = Path::new(&out_dir).join("app-icon.res");
+    println!("cargo:rerun-if-changed={}", icon.display());
+    println!("cargo:rerun-if-env-changed=RC");
+
+    // The resource compiler searches its working directory for the icon file.
+    std::fs::write(&script, "1 ICON \"icon.ico\"\n").expect("write Windows icon resource script");
+    let compiler = std::env::var_os("RC").unwrap_or_else(|| "rc.exe".into());
+    let status = std::process::Command::new(compiler)
+        .current_dir(assets)
+        .arg("/nologo")
+        .arg("/fo")
+        .arg(&resource)
+        .arg(&script)
+        .status()
+        .expect("run the Windows SDK resource compiler (rc.exe)");
+    assert!(status.success(), "compile Windows app icon: {status}");
+    println!(
+        "cargo:rustc-link-arg-bin=bitwarden-desktop-next={}",
+        resource.display()
+    );
 }
 
 /// Read the resolved git revision of `bitwarden-core` out of the workspace
