@@ -208,7 +208,8 @@ work can be distinguished from missing features. See [architecture](architecture
   verify the egui surface actually uses the platform lookup helpers. Helper code
   alone does not complete the runtime feature; Wayland needs a supported approach.
 - [ ] **Autotype engine and launcher handoff** `[L / plan]`.
-- [ ] **Windows/macOS autostart** `[M]`; Linux is complete.
+- [ ] **Windows/macOS autostart** `[M]`. Linux is complete.
+  [Windows 11 design](windows-autostart-design.md).
 - [ ] **Always show dock on macOS** `[S]`.
 - [ ] **Branded screenshot-protection decoy** `[M / deferred]`: native protection
   is wired on Windows/macOS; Linux capture exclusion is unsupported. The proposed
