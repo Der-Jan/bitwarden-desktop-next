@@ -34,3 +34,11 @@ pub mod uri_matching;
 
 #[cfg(windows)]
 pub(crate) mod windows_hello;
+
+#[cfg(windows)]
+mod windows_public_suffix;
+
+#[cfg(not(windows))]
+use psl::domain_str as registrable_domain;
+#[cfg(windows)]
+use windows_public_suffix::domain_str as registrable_domain;

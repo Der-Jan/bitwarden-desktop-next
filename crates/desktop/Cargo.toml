@@ -47,7 +47,6 @@ keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sy
 openssl = "0.10"
 p12-keystore = "0.4.1"
 base64 = "0.22"
-psl = "2"
 fancy-regex = "0.18"
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 rmpv = "1"
@@ -83,6 +82,10 @@ bitwarden-state = { workspace = true }
 bitwarden-vault = { workspace = true }
 bitwarden-ipc = { git = "https://github.com/bitwarden/sdk-internal", rev = "a13b4c4e1fa3685280241f417920fd19d7ef24a6", features = ["native"] }
 
+[target.'cfg(not(windows))'.dependencies]
+# Keep the Windows rule snapshot in sync with this version.
+psl = "=2.1.249"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5", default-features = false, features = ["tokio", "blocking-api"] }
 ksni = { version = "=0.3.7", default-features = false, features = ["tokio", "blocking"] }
@@ -108,6 +111,7 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 windows = { version = "=0.62.2", features = ["Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
 windows-future = "=0.3.2"
 # Isolate optional OS settings APIs from Tokio's windows-sys feature set.

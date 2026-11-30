@@ -257,7 +257,9 @@ pub fn matching_url_for_display(
             let host = base_url_for_display(raw)?;
             let parsed = url::Url::parse(&format!("https://{host}")).ok()?;
             Some(match parsed.host()? {
-                url::Host::Domain(host) => psl::domain_str(host).unwrap_or(host).to_owned(),
+                url::Host::Domain(host) => {
+                    super::registrable_domain(host).unwrap_or(host).to_owned()
+                }
                 other => other.to_string(),
             })
         }

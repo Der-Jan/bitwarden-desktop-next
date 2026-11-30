@@ -83,7 +83,7 @@ fn web(value: &str) -> Option<(String, Option<String>)> {
     let host = url.host()?.to_string();
     let domain = match url.host()? {
         url::Host::Domain("localhost") => Some("localhost".to_owned()),
-        url::Host::Domain(host) => psl::domain_str(host).map(str::to_owned),
+        url::Host::Domain(host) => super::registrable_domain(host).map(str::to_owned),
         other => Some(other.to_string()),
     };
     let host = match url.port() {

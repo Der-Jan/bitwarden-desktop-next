@@ -1121,6 +1121,7 @@ dependencies = [
  "eframe",
  "egui_extras",
  "fancy-regex",
+ "flate2",
  "fontdb",
  "futures",
  "global-hotkey",
