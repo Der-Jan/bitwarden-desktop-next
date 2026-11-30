@@ -19,6 +19,7 @@ use std::{
 };
 
 use eframe::egui::ColorImage;
+use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 use tokio::sync::{Semaphore, broadcast};
 
 use crate::{domain::UserId, services::sdk::FaviconSource};
@@ -429,10 +430,16 @@ async fn decode_to_handle(raw: Vec<u8>) -> Result<(IconState, Vec<u8>), DecodeEr
     tokio::task::spawn_blocking(move || {
         let rgba = decode_and_mask(&raw).map_err(|e| DecodeError(e.to_string()))?;
         let state = handle(&rgba);
-        let mut png = std::io::Cursor::new(Vec::new());
-        rgba.write_to(&mut png, image::ImageFormat::Png)
+        let mut png = Vec::new();
+        PngEncoder::new(&mut png)
+            .write_image(
+                rgba.as_raw(),
+                rgba.width(),
+                rgba.height(),
+                ExtendedColorType::Rgba8,
+            )
             .map_err(|e| DecodeError(e.to_string()))?;
-        Ok((state, png.into_inner()))
+        Ok((state, png))
     })
     .await
     .map_err(|e| DecodeError(e.to_string()))?

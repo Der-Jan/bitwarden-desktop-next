@@ -25,9 +25,10 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 derive_more = { version = "2", default-features = false, features = ["from"] }
 dirs = "6"
 global-hotkey = "0.8"
-# Explicit image codecs: never enable the image defaults (OpenEXR/TIFF).
+# Enable only the codecs used by the desktop. The `avif` feature is an
+# encoder, while AVIF decoding requires the separate `avif-native` feature.
 image = { version = "0.25", default-features = false, features = [
-    "rayon", "avif", "bmp", "dds", "ff", "gif", "hdr", "ico", "jpeg",
+    "rayon", "bmp", "dds", "ff", "gif", "hdr", "ico", "jpeg",
     "png", "pnm", "qoi", "tga", "webp",
 ] }
 i18n-embed = { version = "0.16", features = [
