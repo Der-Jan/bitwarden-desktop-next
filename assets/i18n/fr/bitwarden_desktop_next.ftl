@@ -672,3 +672,9 @@ item-archive = Archiver
 item-unarchive = Désarchiver
 items-trash = Mettre la sélection à la corbeille…
 items-archive = Archiver la sélection…
+
+vault-visible-count = { $count ->
+    [1] { $count } élément
+   *[other] { $count } éléments
+    }
+vault-sync-running = Synchronisation en cours…

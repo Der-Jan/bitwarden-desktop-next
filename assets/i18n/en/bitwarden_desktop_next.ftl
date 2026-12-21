@@ -796,3 +796,9 @@ item-archive = Archive
 item-unarchive = Unarchive
 items-trash = Move selected items to trash…
 items-archive = Archive selected items…
+
+vault-visible-count = { $count ->
+    [1] { $count } item
+   *[other] { $count } items
+    }
+vault-sync-running = Synchronizing…

@@ -689,3 +689,9 @@ vault-sort-raw-url = Vollständige URL
 vault-sort-base-domain = Basisdomain
 vault-sort-ascending = Aufsteigend
 vault-sort-descending = Absteigend
+
+vault-visible-count = { $count ->
+    [1] { $count } Eintrag
+   *[other] { $count } Einträge
+    }
+vault-sync-running = Synchronisierung läuft…

@@ -372,7 +372,16 @@ impl Application {
             }
         }
         egui::Panel::top("application-menu").show(ui, |ui| self.menus(ui));
+        let mut status_height = 0.;
         if self.core.unlocked() {
+            if !matches!(self.core.screen, Screen::Send) {
+                status_height = egui::Panel::bottom("vault-status")
+                    .resizable(false)
+                    .show(ui, |ui| self.vault_status(ui))
+                    .response
+                    .rect
+                    .height();
+            }
             self.sidebar(ui);
             if self.core.detail_open {
                 self.details_panel(ui);
@@ -396,7 +405,7 @@ impl Application {
             let text = notice.text.clone();
             let error = notice.error;
             egui::Area::new(Id::unique("notice"))
-                .anchor(egui::Align2::CENTER_BOTTOM, [0., -14.])
+                .anchor(egui::Align2::CENTER_BOTTOM, [0., -14. - status_height])
                 .show(&ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         if error {

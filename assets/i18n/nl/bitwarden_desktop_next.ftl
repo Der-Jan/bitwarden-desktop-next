@@ -672,3 +672,9 @@ item-archive = Archiveren
 item-unarchive = Uit archief halen
 items-trash = Selectie naar prullenbak verplaatsen…
 items-archive = Selectie archiveren…
+
+vault-visible-count = { $count ->
+    [1] { $count } item
+   *[other] { $count } items
+    }
+vault-sync-running = Synchroniseren…

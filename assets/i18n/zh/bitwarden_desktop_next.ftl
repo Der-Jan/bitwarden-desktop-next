@@ -672,3 +672,9 @@ item-archive = 归档
 item-unarchive = 取消归档
 items-trash = 将所选项目移至回收站…
 items-archive = 归档所选项目…
+
+vault-visible-count = { $count ->
+    [1] { $count } 项
+   *[other] { $count } 项
+    }
+vault-sync-running = 正在同步…

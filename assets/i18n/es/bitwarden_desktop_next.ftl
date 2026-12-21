@@ -762,3 +762,9 @@ item-archive = Archivar
 item-unarchive = Desarchivar
 items-trash = Mover la selección a la papelera…
 items-archive = Archivar selección…
+
+vault-visible-count = { $count ->
+    [1] { $count } elemento
+   *[other] { $count } elementos
+    }
+vault-sync-running = Sincronizando…

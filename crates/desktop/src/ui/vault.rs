@@ -339,6 +339,33 @@ impl Application {
         }
         parts.join(" / ")
     }
+    pub(super) fn vault_status(&self, ui: &mut egui::Ui) {
+        let count = self
+            .core
+            .current_cache()
+            .map_or(0, |cache| cache.visible.len());
+        ui.horizontal(|ui| {
+            ui.label(crate::fl!("vault-visible-count", count = count));
+            if let Some(sync) = self.core.active.and_then(|uid| self.core.sync.get(&uid)) {
+                if sync.busy {
+                    ui.separator();
+                    ui.spinner();
+                    ui.label(crate::fl!("vault-sync-running"));
+                }
+                if let Some(error) = &sync.error {
+                    ui.separator();
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(error).color(ui.visuals().error_fg_color),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(error);
+                }
+            }
+        });
+    }
+
     pub(super) fn vault(&mut self, ui: &mut egui::Ui) {
         // Labels must not steal row clicks or offer an unscoped copy path.
         ui.style_mut().interaction.selectable_labels = false;
@@ -426,19 +453,6 @@ impl Application {
                 }
             }
         }
-        let count = self.core.current_cache().map_or(0, |c| c.visible.len());
-        ui.horizontal(|ui| {
-            ui.weak(format!("{count} items"));
-            if let Some(sync) = self.core.active.and_then(|uid| self.core.sync.get(&uid)) {
-                if sync.busy {
-                    ui.spinner();
-                    ui.weak("Synchronizing…");
-                }
-                if let Some(e) = &sync.error {
-                    ui.colored_label(egui::Color32::RED, e);
-                }
-            }
-        });
         if let Some(count) = self
             .core
             .active
