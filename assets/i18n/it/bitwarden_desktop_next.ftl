@@ -666,3 +666,9 @@ ssh-approval-window-open = SSH approval is waiting in its confirmation window. P
 
 detail-show-value = Mostra valore
 detail-hide-value = Nascondi valore
+item-trash = Sposta nel cestino
+item-restore = Ripristina
+item-archive = Archivia
+item-unarchive = Estrai dall’archivio
+items-trash = Sposta la selezione nel cestino…
+items-archive = Archivia selezione…

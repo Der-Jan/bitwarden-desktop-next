@@ -790,3 +790,9 @@ settings-tab-connection = Connection
 
 detail-show-value = Show value
 detail-hide-value = Hide value
+item-trash = Move to trash
+item-restore = Restore from trash
+item-archive = Archive
+item-unarchive = Unarchive
+items-trash = Move selected items to trash…
+items-archive = Archive selected items…

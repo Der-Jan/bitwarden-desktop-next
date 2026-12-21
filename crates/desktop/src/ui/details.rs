@@ -230,11 +230,20 @@ impl Application {
                             edit = ui.add_enabled(detail.deleted_date.is_none() && detail.edit && detail.view_password && self.core.active.is_some_and(|uid|self.core.manager.policy_rules_for(&uid).allows_write(detail.r#type,detail.organization_id)), egui::Button::new(super::labels::text("Edit"))).clicked();
                             let change_ready = !local_edit && !self.core.active.is_some_and(|uid|self.core.sync.get(&uid).is_some_and(|s|s.busy) || self.core.manager.has_archive_intent(&uid));
                             if detail.deleted_date.is_some() {
-                                restore = ui.add_enabled(change_ready && detail.edit && detail.permissions.as_ref().is_none_or(|p|p.restore) && self.core.active.is_some_and(|uid|self.core.manager.policy_rules_for(&uid).allows_write(detail.r#type,detail.organization_id)),egui::Button::new("Restore")).clicked();
+                                let can_restore = change_ready && detail.edit
+                                    && detail.permissions.as_ref().is_none_or(|p| p.restore)
+                                    && self.core.active.is_some_and(|uid| self.core.manager.policy_rules_for(&uid).allows_write(detail.r#type, detail.organization_id));
+                                restore = icon_button(ui, can_restore, crate::assets::RESTORE_ITEM, crate::fl!("item-restore"));
                             } else {
-                                delete = ui.add_enabled(change_ready && detail.edit && detail.permissions.as_ref().is_none_or(|p|p.delete),egui::Button::new("Move to trash")).on_hover_text("Move this entry to Trash. It can be restored until the server purges it.").clicked();
+                                let can_delete = change_ready && detail.edit && detail.permissions.as_ref().is_none_or(|p| p.delete);
+                                delete = icon_button(ui, can_delete, crate::assets::MOVE_TO_TRASH, crate::fl!("item-trash"));
+                                let (icon, hint) = if detail.archived_date.is_some() {
+                                    (crate::assets::UNARCHIVE_ITEM, crate::fl!("item-unarchive"))
+                                } else {
+                                    (crate::assets::ARCHIVE_ITEM, crate::fl!("item-archive"))
+                                };
+                                archive = icon_button(ui, change_ready && self.core.remote(), icon, hint);
                             }
-                            archive = ui.add_enabled(self.core.remote() && detail.deleted_date.is_none() && !local_edit && !self.core.active.is_some_and(|uid| self.core.sync.get(&uid).is_some_and(|s|s.busy) || self.core.manager.has_archive_intent(&uid)), egui::Button::new(if detail.archived_date.is_some() {"Unarchive"} else {"Archive"})).on_hover_text("Change this entry's archive state on the server").clicked();
                             if self.core.remote() {
                                 placement = ui.add_enabled(change_ready && detail.deleted_date.is_none() && detail.edit && detail.view_password && !self.core.active.is_some_and(|uid|self.core.manager.has_placement_intent(&uid)),egui::Button::new("Vault / collections…")).clicked();
                             }
@@ -292,7 +301,7 @@ impl Application {
                             .is_some_and(|s| !s.is_empty())
                             && ui.horizontal(|ui| {
                                 ui.label("Current verification code");
-                                field_button(ui, crate::assets::COPY, super::labels::text("Copy verification code (TOTP)"))
+                                icon_button(ui, true, crate::assets::COPY, super::labels::text("Copy verification code (TOTP)"))
                             }).inner
                         {
                             copy = Some(CopyField::Totp);
@@ -692,31 +701,18 @@ impl Application {
             .copy(text, services::clipboard::Sensitivity::Sensitive);
     }
 }
-fn field_button(
-    ui: &mut egui::Ui,
-    (uri, bytes): (&'static str, &'static [u8]),
-    hint: String,
-) -> bool {
-    let image = egui::Image::from_bytes(uri, bytes)
-        .fit_to_exact_size(egui::Vec2::splat(18.))
-        .alt_text(hint.clone());
-    ui.add(egui::Button::image(image).image_tint_follows_text_color(true))
-        .on_hover_text(hint)
-        .clicked()
-}
-
 fn read_field(ui: &mut egui::Ui, label: &str, text: &str, mut visible: Option<&mut bool>) -> bool {
     ui.add_space(5.);
     ui.weak(super::labels::text(label));
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-        let copy = field_button(ui, crate::assets::COPY, super::labels::text("Copy"));
+        let copy = icon_button(ui, true, crate::assets::COPY, super::labels::text("Copy"));
         if let Some(shown) = visible.as_deref_mut() {
             let (icon, hint) = if *shown {
                 (crate::assets::HIDE_VALUE, crate::fl!("detail-hide-value"))
             } else {
                 (crate::assets::SHOW_VALUE, crate::fl!("detail-show-value"))
             };
-            if field_button(ui, icon, hint) {
+            if icon_button(ui, true, icon, hint) {
                 *shown = !*shown;
             }
         }

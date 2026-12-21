@@ -427,8 +427,8 @@ impl Application {
                 if self.core.filter.section == VaultSection::Duplicates && ui.add_enabled(idle && self.core.duplicate_selection.len() >= 2, egui::Button::new("Merge selected…")).clicked() {
                     self.core.begin_merge(self.core.duplicate_selection.clone());
                 }
-                if ui.add_enabled(idle && selected, egui::Button::new("Delete selected…")).clicked() {self.core.begin_bulk_action(crate::core::model::BulkActionKind::Trash);}
-                if ui.add_enabled(idle && selected && self.core.remote(), egui::Button::new("Archive selected…")).clicked() {self.core.begin_bulk_action(crate::core::model::BulkActionKind::Archive);}
+                if icon_button(ui, idle && selected, crate::assets::MOVE_TO_TRASH, crate::fl!("items-trash")) {self.core.begin_bulk_action(crate::core::model::BulkActionKind::Trash);}
+                if icon_button(ui, idle && selected && self.core.remote(), crate::assets::ARCHIVE_ITEM, crate::fl!("items-archive")) {self.core.begin_bulk_action(crate::core::model::BulkActionKind::Archive);}
                 if ui.add_enabled(idle && selected, egui::Button::new("Change matching…")).clicked() {self.core.begin_bulk_action(crate::core::model::BulkActionKind::Matching(Default::default()));}
                 if ui.add_enabled(idle, egui::Button::new("Select all")).on_hover_text("Select all entries in the current filtered list, including rows outside the visible scroll area").clicked() {self.core.select_all_visible();}
                 if ui.add_enabled(idle && selected, egui::Button::new("Clear selection")).clicked() {self.core.duplicate_selection.clear();}

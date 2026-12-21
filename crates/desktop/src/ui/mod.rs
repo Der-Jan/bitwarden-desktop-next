@@ -480,6 +480,24 @@ fn menu_entries(
         });
     }
 }
+fn icon_button(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    (uri, bytes): (&'static str, &'static [u8]),
+    hint: String,
+) -> bool {
+    let image = egui::Image::from_bytes(uri, bytes)
+        .fit_to_exact_size(egui::Vec2::splat(18.))
+        .alt_text(hint.clone());
+    ui.add_enabled(
+        enabled,
+        egui::Button::image(image).image_tint_follows_text_color(true),
+    )
+    .on_disabled_hover_text(hint.clone())
+    .on_hover_text(hint)
+    .clicked()
+}
+
 /// Secret inputs never retain an undo copy in egui's persistent widget memory.
 pub fn secret(
     ui: &mut egui::Ui,

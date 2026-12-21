@@ -756,3 +756,9 @@ ssh-approval-window-open = SSH approval is waiting in its confirmation window. P
 
 detail-show-value = Mostrar valor
 detail-hide-value = Ocultar valor
+item-trash = Mover a la papelera
+item-restore = Restaurar
+item-archive = Archivar
+item-unarchive = Desarchivar
+items-trash = Mover la selección a la papelera…
+items-archive = Archivar selección…

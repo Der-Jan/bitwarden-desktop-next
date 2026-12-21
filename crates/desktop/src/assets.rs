@@ -61,6 +61,22 @@ pub const SIDEBAR_COLLAPSE: (&str, &[u8]) = (
     "bytes://ui-sidebar-collapse.svg",
     br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m11 5-7 7 7 7 M20 5l-7 7 7 7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
 );
+pub const MOVE_TO_TRASH: (&str, &[u8]) = (
+    "bytes://ui-move_to_trash.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13M10 10v7m4-7v7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const RESTORE_ITEM: (&str, &[u8]) = (
+    "bytes://ui-restore_item.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M9 4L3 10l6 6M3 10h11a7 7 0 0 1 7 7v3" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const ARCHIVE_ITEM: (&str, &[u8]) = (
+    "bytes://ui-archive_item.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M4 3h16q1 0 1 1v4H3V4q0-1 1-1ZM5 8v11q0 2 2 2h10q2 0 2-2V8M10 12h4" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const UNARCHIVE_ITEM: (&str, &[u8]) = (
+    "bytes://ui-unarchive_item.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M8 7l4-4 4 4M12 3v11M6 9H3v4h5m8 0h5V9h-3M5 13v6q0 2 2 2h10q2 0 2-2v-6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
 pub const COPY: (&str, &[u8]) = (
     "bytes://ui-copy.svg",
     br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></g></svg>"#,

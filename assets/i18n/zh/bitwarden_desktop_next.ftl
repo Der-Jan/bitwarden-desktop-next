@@ -666,3 +666,9 @@ ssh-approval-window-open = SSH approval is waiting in its confirmation window. P
 
 detail-show-value = 显示值
 detail-hide-value = 隐藏值
+item-trash = 移至回收站
+item-restore = 从回收站恢复
+item-archive = 归档
+item-unarchive = 取消归档
+items-trash = 将所选项目移至回收站…
+items-archive = 归档所选项目…

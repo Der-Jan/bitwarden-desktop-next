@@ -678,3 +678,9 @@ settings-tab-connection = Verbindung
 
 detail-show-value = Wert anzeigen
 detail-hide-value = Wert ausblenden
+item-trash = In den Papierkorb verschieben
+item-restore = Wiederherstellen
+item-archive = Archivieren
+item-unarchive = Aus dem Archiv holen
+items-trash = Auswahl in den Papierkorb verschieben…
+items-archive = Auswahl archivieren…
