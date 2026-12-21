@@ -1,0 +1,13 @@
+[Version]
+Signature="$Windows NT$"
+
+[NewRequest]
+Subject = "CN=windows-signing.jans.space"
+KeyAlgorithm = RSA
+KeyLength = 3072
+KeyUsage = 0x80
+HashAlgorithm = SHA256
+ProviderName = "Microsoft Software Key Storage Provider"
+MachineKeySet = TRUE
+Exportable = FALSE
+RequestType = PKCS10

@@ -110,12 +110,14 @@ reviewed in an isolated Webtop Xvfb desktop with an empty synthetic profile:
 collapsed and expanded proxy details, separate credential actions, and Theme/Zoom
 at the bottom. The running user client and existing profiles were not modified.
 
-Build directly with the existing release dependencies:
+Build the portable release with the existing release dependencies.
 
 ```powershell
-. C:\DevTools\Enter-DevShell.ps1
-cargo build --release -p bitwarden-desktop-next --bin bitwarden-desktop-next --locked
+.\tools\windows-dev\Build-Release.ps1
 ```
+
+See the [Windows build instructions](../tools/windows-dev/README.md#signed-portable-release)
+for the optional signing switch and certificate setup.
 
 Keep LTO enabled when reusing these cached libraries: their LLVM-only archives
 cannot be linked with an application built with LTO disabled. App-only code

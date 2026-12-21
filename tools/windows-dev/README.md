@@ -93,6 +93,69 @@ vault profiles, browser state or credential-store contents. Application Windows
 build/GUI/platform compatibility remains a separate porting task; provisioning
 the VM does not establish that the app works on Windows.
 
+## Signed portable release
+
+Run the release build from the Windows source checkout as `bwdev`. It produces
+an unsigned portable EXE by default.
+
+```powershell
+.\tools\windows-dev\Build-Release.ps1
+```
+
+When `Build-Release.ps1` is installed next to `Enter-DevShell.ps1` on the VM,
+pass the location of the checkout explicitly.
+
+```powershell
+C:\DevTools\Build-Release.ps1 -SourceDirectory C:\src\bw-native-desktop
+```
+
+Pass `-Sign` to explicitly enable signing. With that switch, the build looks
+for a certificate with the subject
+`CN=windows-signing.jans.space`, the Code Signing usage and an accessible RSA
+private key in `Cert:\LocalMachine\My`. Use the machine store for the VM's
+SSH-based builds because public-key SSH sessions may be unable to open keys in
+the user's Windows certificate store. [Windows OpenSSH issue](https://github.com/PowerShell/Win32-OpenSSH/issues/1935)
+
+On the VM, use an elevated PowerShell as `bwdev` to create the request. The
+included INF makes the private key non-exportable and stores it in the machine
+context. If you already generated a user key, create a fresh request here.
+
+```powershell
+New-Item -ItemType Directory -Force C:\DevCache\code-signing | Out-Null
+Set-Location C:\DevCache\code-signing
+certreq -new C:\src\bw-native-desktop\tools\windows-dev\CodeSigningRequest.inf signer.req
+```
+
+Copy `signer.req` to Linux and use the Vault CLI to issue the certificate.
+
+```bash
+vault write -field=certificate pki-code/sign/desktop \
+  csr=@signer.req exclude_cn_from_sans=true ttl=8760h > signer.cer
+```
+
+Return `signer.cer` and `code-signing-root.cer` to the VM, for example to
+`C:\DevCache\code-signing`. Verify the CA certificate's fingerprint before
+importing it. In elevated PowerShell on the same VM, import the CA certificate
+and attach the issued certificate to the pending machine key.
+
+```powershell
+Set-Location C:\DevCache\code-signing
+Import-Certificate -FilePath .\code-signing-root.cer -CertStoreLocation Cert:\LocalMachine\Root
+certreq -accept -machine signer.cer
+```
+
+If the key is inaccessible to the build account, use **Manage Private Keys** on
+the signing certificate in `certlm.msc` to grant `bwdev` read access. Install the
+public CA certificate on each test PC that needs to verify the private signature.
+Only the Linux certificate issuance step uses a Vault token. [Microsoft certreq documentation](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certreq_1)
+
+The script writes the revision-tagged and latest copies, SHA-256 files, and build
+manifests in `dist\windows-x64`. With `-Sign`, it first signs and timestamps a
+copy of the compiled EXE and verifies it with SignTool. The compiler output
+remains available for incremental builds. Use `-SigningThumbprint` to select the
+certificate when two valid certificates overlap, or `-UserStore` for a key used
+in an interactive Windows session. `-Unsigned` also selects the default mode.
+
 ## Prepared checkpoint
 
 The local cold checkpoint is **`tools-ready-20261116`**, created after a clean
