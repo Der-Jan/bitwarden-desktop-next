@@ -14,6 +14,8 @@ pub use native::{TrayHandle, build};
 
 #[derive(Clone, Copy, Debug)]
 pub enum TrayAction {
+    #[cfg(windows)]
+    Show,
     ToggleShowHide,
     LockVault,
     Exit,

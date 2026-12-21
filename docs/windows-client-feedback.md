@@ -56,6 +56,17 @@ New settings default to showing the tray icon and minimizing to the tray.
 Explicitly saved preferences are preserved. Close-to-tray remains a separate
 preference.
 
+On Windows, a single or double left-click brings Bitwarden to the foreground.
+Use **Show / Hide** in the tray menu to toggle visibility. When the main window
+is gone, its thread still owns the tray icon. It must dispatch Windows messages
+while waiting for background events, including vault lock deadlines.
+
+To check this on a Windows desktop, minimize to the tray and leave the app
+idle. Restore it with one click, then repeat with a double-click and verify
+that the window stays visible. Hide it again and choose **Lock vault** from
+the tray menu. Verify that reopening requires unlock. Finally, choose **Exit**
+while hidden and check that the process and icon disappear.
+
 ## Server and certificate dialog
 
 Choose a PKCS#12 file first, then enter its password. Cancelling the native file

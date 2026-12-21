@@ -52,20 +52,13 @@ impl Core {
             ),
             |_, _| {},
         );
-        self.listen(services::tray::click_stream(), |core, event| match event {
-            TrayAction::ToggleShowHide => core.toggle_tray(),
-            TrayAction::LockVault => core.lock_all(),
-            TrayAction::Exit => core.quit(),
-            TrayAction::Unavailable => {
-                core.tray = None;
-                if core.hidden {
-                    core.hidden = false;
-                    core.restore_requested = true;
-                    core.update_deadlines();
-                }
-            }
-        });
+        self.listen(services::tray::click_stream(), Self::tray_action);
         self.listen(services::menu::muda_event_stream(), |core, event| {
+            #[cfg(windows)]
+            if let Some(action) = core.tray.as_ref().and_then(|tray| tray.resolve(&event.id)) {
+                core.tray_action(action);
+                return;
+            }
             if let Some(action) = core.native_menu.as_ref().and_then(|m| m.resolve(&event.id)) {
                 core.window_action = Some(action);
             }
@@ -403,6 +396,27 @@ impl Core {
         }
         self.refresh_agent();
         self.update_deadlines();
+    }
+    fn tray_action(&mut self, event: TrayAction) {
+        match event {
+            #[cfg(windows)]
+            TrayAction::Show => {
+                self.hidden = false;
+                self.restore_requested = true;
+                self.update_deadlines();
+            }
+            TrayAction::ToggleShowHide => self.toggle_tray(),
+            TrayAction::LockVault => self.lock_all(),
+            TrayAction::Exit => self.quit(),
+            TrayAction::Unavailable => {
+                self.tray = None;
+                if self.hidden {
+                    self.hidden = false;
+                    self.restore_requested = true;
+                    self.update_deadlines();
+                }
+            }
+        }
     }
     fn start_tray(&mut self) {
         if self.tray.is_some() || self.tray_starting {

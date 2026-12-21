@@ -1,15 +1,17 @@
-//! Wayland tray support without a hidden helper window.
+//! Tray support without a hidden helper window.
 //!
 //! A native surface belongs to one eframe run; application authority outlives
 //! it. eframe reuses winit's event loop (run_and_return). While no surface exists,
 //! the UI thread waits on the same wake condition used by Core's bounded queue.
 //! It still handles lock timers, logout, instance activation and SSH requests.
 use super::*;
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::{Condvar, Mutex},
-};
+#[cfg(windows)]
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+#[cfg(not(windows))]
+use std::sync::Condvar;
+use std::{cell::RefCell, rc::Rc, sync::Mutex};
+#[cfg(windows)]
+use windows_settings_sys::Win32::System::Threading::{CreateEventW, SetEvent};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Surface {
     Main,
@@ -18,21 +20,50 @@ pub enum Surface {
     ProxyAuth,
     Magnify,
 }
-#[derive(Default)]
 struct Wake {
     state: Mutex<(u64, Option<egui::Context>)>,
+    #[cfg(not(windows))]
     changed: Condvar,
+    #[cfg(windows)]
+    changed: OwnedHandle,
 }
 impl Wake {
+    fn new() -> eframe::Result<Self> {
+        #[cfg(windows)]
+        let changed = {
+            // Auto-reset retains a signal arriving between Core::poll and the wait.
+            let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
+            if event.is_null() {
+                return Err(eframe::Error::AppCreation(
+                    std::io::Error::last_os_error().into(),
+                ));
+            }
+            // SAFETY: CreateEventW returned a fresh, owned kernel handle.
+            unsafe { OwnedHandle::from_raw_handle(event) }
+        };
+        Ok(Self {
+            state: Mutex::default(),
+            #[cfg(not(windows))]
+            changed: Condvar::new(),
+            #[cfg(windows)]
+            changed,
+        })
+    }
     fn signal(&self) {
         let ctx = {
             let mut state = self.state.lock().unwrap();
             state.0 = state.0.wrapping_add(1);
+            #[cfg(not(windows))]
             self.changed.notify_one();
             state.1.clone()
         };
         if let Some(ctx) = ctx {
             ctx.request_repaint();
+        } else {
+            #[cfg(windows)]
+            if unsafe { SetEvent(self.changed.as_raw_handle()) } == 0 {
+                tracing::error!(error = %std::io::Error::last_os_error(), "Windows wake failed");
+            }
         }
     }
     fn context(&self, ctx: Option<egui::Context>) {
@@ -41,11 +72,51 @@ impl Wake {
     fn epoch(&self) -> u64 {
         self.state.lock().unwrap().0
     }
-    fn wait(&self, epoch: u64) {
+    #[cfg(not(windows))]
+    fn wait(&self, epoch: u64) -> eframe::Result<bool> {
         let mut state = self.state.lock().unwrap();
         while state.0 == epoch {
             state = self.changed.wait(state).unwrap();
         }
+        Ok(false)
+    }
+
+    #[cfg(windows)]
+    fn wait(&self, epoch: u64) -> eframe::Result<bool> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            DispatchMessageW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
+            PeekMessageW, QS_ALLINPUT, TranslateMessage, WM_QUIT,
+        };
+        if self.epoch() != epoch {
+            return Ok(false);
+        }
+        // The tray HWND still belongs to this thread between eframe runs.
+        // Never hold the wake mutex or an application borrow during dispatch.
+        let event = self.changed.as_raw_handle();
+        let result = unsafe {
+            MsgWaitForMultipleObjectsEx(1, &event, u32::MAX, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
+        };
+        if result == windows_sys::Win32::Foundation::WAIT_FAILED {
+            return Err(eframe::Error::AppCreation(
+                std::io::Error::last_os_error().into(),
+            ));
+        }
+        // Bound each batch so a busy message queue cannot starve lock timers.
+        // MWMO_INPUTAVAILABLE includes any messages left from the previous batch.
+        let mut msg = MSG::default();
+        for _ in 0..64 {
+            unsafe {
+                if PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) == 0 {
+                    break;
+                }
+                if msg.message == WM_QUIT {
+                    return Ok(true);
+                }
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        Ok(false)
     }
 }
 struct Shell {
@@ -65,7 +136,7 @@ impl eframe::App for Shell {
 }
 pub fn run() -> eframe::Result {
     let app: Rc<RefCell<Option<Application>>> = Rc::new(RefCell::new(None));
-    let wake = Arc::new(Wake::default());
+    let wake = Arc::new(Wake::new()?);
     let mut surface = Surface::Main;
     loop {
         let size = match surface {
@@ -198,7 +269,9 @@ pub fn run() -> eframe::Result {
                     break;
                 }
             }
-            wake.wait(epoch);
+            if wake.wait(epoch)? {
+                app.borrow_mut().as_mut().unwrap().core.quit();
+            }
         }
     }
 }

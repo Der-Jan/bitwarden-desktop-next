@@ -86,6 +86,11 @@ pub fn install_event_handler(tx: tokio::sync::broadcast::Sender<TrayAction>) {
             ..
         } = event
         {
+            // Windows sends two releases for a double-click. Restoring is
+            // idempotent, while the context menu explicitly toggles visibility.
+            #[cfg(windows)]
+            let _ = tx.send(TrayAction::Show);
+            #[cfg(not(windows))]
             let _ = tx.send(TrayAction::ToggleShowHide);
         }
     }));
