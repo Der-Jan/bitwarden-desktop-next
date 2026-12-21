@@ -5,10 +5,10 @@ const FONT_VERSION: &str = "1.13.1";
 fn main() {
     generate_bootstrap_icons();
     embed_sdk_rev();
-    embed_windows_icon();
+    embed_windows_resources();
 }
 
-fn embed_windows_icon() {
+fn embed_windows_resources() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
         || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
     {
@@ -19,13 +19,53 @@ fn embed_windows_icon() {
     let out_dir = std::env::var_os("OUT_DIR").expect("OUT_DIR set");
     let assets = Path::new(&manifest_dir).join("../../assets");
     let icon = assets.join("icon.ico");
-    let script = Path::new(&out_dir).join("app-icon.rc");
-    let resource = Path::new(&out_dir).join("app-icon.res");
+    let script = Path::new(&out_dir).join("app-resources.rc");
+    let resource = Path::new(&out_dir).join("app-resources.res");
     println!("cargo:rerun-if-changed={}", icon.display());
     println!("cargo:rerun-if-env-changed=RC");
 
     // The resource compiler searches its working directory for the icon file.
-    std::fs::write(&script, "1 ICON \"icon.ico\"\n").expect("write Windows icon resource script");
+    let version = env!("CARGO_PKG_VERSION");
+    let numeric = [
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR"),
+        env!("CARGO_PKG_VERSION_PATCH"),
+    ]
+    .map(|component| {
+        component
+            .parse::<u16>()
+            .expect("Windows version components must fit in 16 bits")
+    });
+    let [major, minor, patch] = numeric;
+    let resources = format!(
+        r#"
+1 ICON "icon.ico"
+1 VERSIONINFO
+FILEVERSION {major},{minor},{patch},0
+PRODUCTVERSION {major},{minor},{patch},0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Bitwarden Desktop Next"
+            VALUE "FileVersion", "{version}"
+            VALUE "InternalName", "bitwarden-desktop-next"
+            VALUE "OriginalFilename", "bitwarden-desktop-next.exe"
+            VALUE "ProductName", "Bitwarden Desktop Next"
+            VALUE "ProductVersion", "{version}"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
+"#
+    );
+    std::fs::write(&script, resources).expect("write Windows resource script");
     let compiler = std::env::var_os("RC").unwrap_or_else(|| "rc.exe".into());
     let status = std::process::Command::new(compiler)
         .current_dir(assets)
@@ -35,7 +75,7 @@ fn embed_windows_icon() {
         .arg(&script)
         .status()
         .expect("run the Windows SDK resource compiler (rc.exe)");
-    assert!(status.success(), "compile Windows app icon: {status}");
+    assert!(status.success(), "compile Windows app resources: {status}");
     println!(
         "cargo:rustc-link-arg-bin=bitwarden-desktop-next={}",
         resource.display()

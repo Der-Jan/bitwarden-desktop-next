@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-/// Wire-protocol compatibility, independent of this app's 0.x package version
+/// Wire-protocol compatibility, independent of this app's package version
 /// and the SDK crate's version. Vaultwarden suppresses SSH ciphers below this
 /// calendar-version baseline, or when the header is absent.
 pub const BITWARDEN_PROTOCOL_VERSION: &str = "2024.12.0";
@@ -61,7 +61,10 @@ impl Transport {
             .redirect(reqwest_account::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
-            .user_agent("Bitwarden_Native_Desktop/0.1.0");
+            .user_agent(concat!(
+                "Bitwarden_Native_Desktop/",
+                env!("CARGO_PKG_VERSION")
+            ));
         if notifications {
             builder = builder.http1_only();
         }

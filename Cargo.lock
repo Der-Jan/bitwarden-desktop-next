@@ -1096,7 +1096,7 @@ dependencies = [
 
 [[package]]
 name = "bitwarden-desktop-next"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "async-trait",
@@ -6575,6 +6575,8 @@ name = "packager"
 version = "0.1.0"
 dependencies = [
  "cargo-packager",
+ "serde_json",
+ "toml 0.8.2",
 ]
 
 [[package]]

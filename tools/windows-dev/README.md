@@ -149,7 +149,10 @@ the signing certificate in `certlm.msc` to grant `bwdev` read access. Install th
 public CA certificate on each test PC that needs to verify the private signature.
 Only the Linux certificate issuance step uses a Vault token. [Microsoft certreq documentation](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certreq_1)
 
-The script writes the revision-tagged and latest copies, SHA-256 files, and build
+The desktop version comes from `crates/desktop/Cargo.toml`. Windows uses
+**Bitwarden Desktop Next** as the file description and product name.
+The script writes a copy labelled with the version and Git revision, an
+unversioned latest copy, SHA-256 files, and build
 manifests in `dist\windows-x64`. With `-Sign`, it first signs and timestamps a
 copy of the compiled EXE and verifies it with SignTool. The compiler output
 remains available for incremental builds. Use `-SigningThumbprint` to select the

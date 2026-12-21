@@ -3,7 +3,7 @@
 
 name = "bitwarden-desktop-next"
 product-name = "Bitwarden [Next]"
-version = "0.1.0"
+# The packager wrapper supplies the version from crates/desktop/Cargo.toml.
 identifier = "com.bitwarden.desktop.next"
 description = "Bitwarden desktop password manager"
 homepage = "https://bitwarden.com"

@@ -4,4 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+serde_json = { workspace = true }
+toml = "0.8"
 cargo-packager = { version = "0.11", features = ["cli"] }

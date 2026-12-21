@@ -49,7 +49,7 @@ try {
     $sourceChanges = @(& git.exe status --short)
     if ($LASTEXITCODE) { throw 'Cannot inspect the source checkout.' }
 
-    $targetDir = Join-Path $source 'target'
+    $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $source 'target' }
     & cargo.exe rustc --release -p bitwarden-desktop-next --bin bitwarden-desktop-next `
         --locked --jobs 4 --target-dir $targetDir -- -C codegen-units=16
     if ($LASTEXITCODE) { throw 'Windows release build failed.' }
@@ -59,6 +59,12 @@ try {
     try {
         $exe = Join-Path $stage 'bitwarden-desktop-next.exe'
         Copy-Item -LiteralPath (Join-Path $targetDir 'release\bitwarden-desktop-next.exe') -Destination $exe
+        $info = (Get-Item -LiteralPath $exe).VersionInfo
+        $version = $info.ProductVersion
+        if (-not $version -or $info.FileVersion -ne $version -or
+            $info.FileDescription -ne 'Bitwarden Desktop Next' -or $info.ProductName -ne $info.FileDescription) {
+            throw 'Missing or inconsistent Windows version information.'
+        }
         if ($signer) {
             & $signTool sign @storeArgs /sha1 $signer.Thumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $exe
             if ($LASTEXITCODE) { throw 'Authenticode signing or timestamping failed.' }
@@ -68,6 +74,7 @@ try {
 
         $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
         $manifest = [ordered]@{
+            version = $version
             sourceRevision = $revision
             sourceChanges = $sourceChanges
             target = 'x86_64-pc-windows-msvc'
@@ -84,7 +91,7 @@ try {
         $dist = Join-Path $source 'dist\windows-x64'
         New-Item -ItemType Directory -Path $dist -Force | Out-Null
         $stem = 'bitwarden-desktop-next-windows-x64'
-        foreach ($name in @("$stem-$($revision.Substring(0, 7)).exe", "$stem.exe")) {
+        foreach ($name in @("$stem-$version-$($revision.Substring(0, 7)).exe", "$stem.exe")) {
             $outputPath = Join-Path $dist $name
             Copy-Item -LiteralPath $exe -Destination $outputPath -Force
             Set-Content -LiteralPath "$outputPath.sha256" -Value "$hash  $name" -Encoding ascii

@@ -11,6 +11,18 @@ builds do not follow a moving branch.
 
 See [docs/architecture.md](docs/architecture.md) for the project layout and [docs/decisions.md](docs/decisions.md) for the rationale behind the major choices.
 
+## Desktop versioning
+
+The desktop app follows Semantic Versioning starting with `1.0.0`. Increment
+the patch number for fixes, the minor number for compatible features and
+the major number for incompatible changes. Set the version in
+[`crates/desktop/Cargo.toml`](crates/desktop/Cargo.toml), update `Cargo.lock`
+and tag the release commit as `vMAJOR.MINOR.PATCH`. The About dialog, HTTP
+user agent, Windows version resources and packaging tools use this version.
+The SDK and server compatibility header have independent versions.
+
+## Project plans
+
 Proposed hardening and server integration requirements:
 
 - [Security remediation concept](docs/security-concept.md)
