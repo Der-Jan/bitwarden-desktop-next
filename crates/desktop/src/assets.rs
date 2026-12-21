@@ -61,6 +61,18 @@ pub const SIDEBAR_COLLAPSE: (&str, &[u8]) = (
     "bytes://ui-sidebar-collapse.svg",
     br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m11 5-7 7 7 7 M20 5l-7 7 7 7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
 );
+pub const VIEW_ALL: (&str, &[u8]) = (
+    "bytes://ui-view_all.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const FAVORITES: (&str, &[u8]) = (
+    "bytes://ui-favorites.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2l3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
+pub const DUPLICATES: (&str, &[u8]) = (
+    "bytes://ui-duplicates.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M6 17H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1M10 8h10a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM12.5 13h5m-5 4h5" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
 pub const EDIT_ITEM: (&str, &[u8]) = (
     "bytes://ui-edit_item.svg",
     br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M3 21l1-5L16 4q2-2 4 0t0 4L8 20l-5 1ZM14 6l4 4" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
@@ -103,6 +115,10 @@ pub const SORT_DESCENDING: (&str, &[u8]) = (
 );
 
 // Original outlined item-type graphics; no installed icon font required.
+pub const ITEM_ALL: (&str, &[u8]) = (
+    "bytes://item-all.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></g></svg>"#,
+);
 pub const ITEM_LOGIN: (&str, &[u8]) = (
     "bytes://item-login.svg",
     br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-6 0 3-3"/></g></svg>"#,

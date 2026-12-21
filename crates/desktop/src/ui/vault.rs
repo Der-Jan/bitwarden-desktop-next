@@ -137,27 +137,32 @@ impl Application {
                             }
                         });
                         self.group(ui, NavigationGroup::View, "View", |_, ui| {
-                            for (value, label) in [
-                                (VaultSection::Active, "All items"),
-                                (VaultSection::Favorites, "Favorites"),
-                                (VaultSection::Duplicates, "Duplicates"),
-                                (VaultSection::Archive, "Archive"),
-                                (VaultSection::Trash, "Trash"),
+                            use crate::assets;
+                            for (value, icon, label) in [
+                                (VaultSection::Active, assets::VIEW_ALL, "All items"),
+                                (VaultSection::Favorites, assets::FAVORITES, "Favorites"),
+                                (VaultSection::Duplicates, assets::DUPLICATES, "Duplicates"),
+                                (VaultSection::Archive, assets::ARCHIVE_ITEM, "Archive"),
+                                (VaultSection::Trash, assets::MOVE_TO_TRASH, "Trash"),
                             ] {
-                                ui.selectable_value(&mut filter.section, value, label);
+                                navigation_row(ui, &mut filter.section, value, icon, label);
                             }
                         });
                         self.group(ui, NavigationGroup::Types, "Item types", |_, ui| {
-                            ui.selectable_value(
+                            navigation_row(
+                                ui,
                                 &mut filter.category,
                                 None,
-                                super::labels::text("All types"),
+                                crate::assets::ITEM_ALL,
+                                "All types",
                             );
-                            for (kind, label) in TYPES {
-                                ui.selectable_value(
+                            for &(kind, label) in TYPES {
+                                navigation_row(
+                                    ui,
                                     &mut filter.category,
-                                    Some(*kind),
-                                    super::labels::text(label),
+                                    Some(kind),
+                                    item_symbol(kind).0,
+                                    label,
                                 );
                             }
                         });
@@ -836,14 +841,29 @@ impl Application {
     }
 }
 
+fn navigation_row<T: PartialEq>(
+    ui: &mut egui::Ui,
+    current: &mut T,
+    value: T,
+    (uri, bytes): (&'static str, &'static [u8]),
+    label: &str,
+) {
+    let icon = egui::Image::from_bytes(uri, bytes).fit_to_exact_size(egui::Vec2::splat(18.));
+    let button = egui::Button::selectable(*current == value, (icon, super::labels::text(label)))
+        .image_tint_follows_text_color(true);
+    if ui.add(button).clicked() {
+        *current = value;
+    }
+}
+
 /// Rasterized from embedded SVG bytes, with color supplied by the button state.
 fn symbol((uri, bytes): (&'static str, &'static [u8])) -> egui::Image<'static> {
     egui::Image::from_bytes(uri, bytes).fit_to_exact_size(egui::vec2(14., 14.))
 }
 
-/// Same embedded symbols work in vault rows and the quick launcher.
-pub(super) fn item_icon(ui: &mut egui::Ui, kind: CipherType, selected: bool) {
-    let (asset, label) = match kind {
+/// Shared by the type filters, vault rows and quick launcher.
+fn item_symbol(kind: CipherType) -> ((&'static str, &'static [u8]), &'static str) {
+    match kind {
         CipherType::Login => (crate::assets::ITEM_LOGIN, "Login"),
         CipherType::Card => (crate::assets::ITEM_CARD, "Card"),
         CipherType::Identity => (crate::assets::ITEM_IDENTITY, "Identity"),
@@ -852,7 +872,11 @@ pub(super) fn item_icon(ui: &mut egui::Ui, kind: CipherType, selected: bool) {
         CipherType::DriversLicense => (crate::assets::ITEM_LICENSE, "Driver’s license"),
         CipherType::Passport => (crate::assets::ITEM_PASSPORT, "Passport"),
         _ => (crate::assets::ITEM_NOTE, "Secure note"),
-    };
+    }
+}
+
+pub(super) fn item_icon(ui: &mut egui::Ui, kind: CipherType, selected: bool) {
+    let (asset, label) = item_symbol(kind);
     let color = if selected {
         ui.visuals().selection.stroke.color
     } else {
