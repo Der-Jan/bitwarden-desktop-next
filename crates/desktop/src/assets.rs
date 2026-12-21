@@ -121,7 +121,7 @@ pub const ITEM_ALL: (&str, &[u8]) = (
 );
 pub const ITEM_LOGIN: (&str, &[u8]) = (
     "bytes://item-login.svg",
-    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-6 0 3-3"/></g></svg>"#,
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 10H20.5L22.5 12L20 14.5L18.6 13L17.2 14.5L15.8 13L14.4 14.5L13 13H9.9A4.4 4.4 0 1 1 9.5 10Z"/><circle cx="5" cy="11.9" r="1.1" fill="white" stroke="none"/></g></svg>"#,
 );
 pub const ITEM_CARD: (&str, &[u8]) = (
     "bytes://item-card.svg",
