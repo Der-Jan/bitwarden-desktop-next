@@ -7,7 +7,7 @@ Stand: 2026-11-11. Übergabe zur weiteren Entwicklung von bitwarden-desktop-next
 - Webtop: `lscr.io/linuxserver/webtop:ubuntu-kde-69ec695c-ls147`, Container `webtop2`, Ubuntu 24.04.
 - KWallet 5: `libkf5wallet-bin`, `libkf5wallet5`, `libkf5wallet-data`, Version `5.115.0-0ubuntu3`.
 - Installierter Client: `0.1.0+git8cf10baca6f1-1ubuntu24.04`.
-- Paket-Homepage: https://github.com/Der-Jan/bw-native-desktop-test
+- Paket-Homepage: https://github.com/Der-Jan/bitwarden-desktop-next
 - Verfügbarer Repository-Stand: `62509fb` (dev). Der installierte Build-Commit `8cf10baca6f1` war im separat geklonten Repository nicht auflösbar. Vor einer Korrektur mit dem Entwicklungsstand auf dem anderen PC abgleichen.
 - Client verwendet `keyring 3.6.3`, Features unter anderem `sync-secret-service`, `crypto-rust`; Backend `dbus-secret-service 4.1.0`.
 - Relevanter Client-Code: `crates/desktop/src/services/accounts/storage.rs`, `OsKeyStore::{put,get,delete}`.

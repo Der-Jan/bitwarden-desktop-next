@@ -55,7 +55,7 @@ impl Application {
                     ui.label(&self.font_description);
                     ui.hyperlink_to(
                         "Source code",
-                        "https://github.com/Der-Jan/bw-native-desktop-test",
+                        "https://github.com/Der-Jan/bitwarden-desktop-next",
                     );
                 });
             self.core.about_open = open;

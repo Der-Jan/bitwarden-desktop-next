@@ -117,7 +117,7 @@ Version: {version}
 Release: {release}%{{?dist}}
 Summary: Unofficial native desktop client for Bitwarden and Vaultwarden
 License: GPL-3.0-only AND LicenseRef-Bitwarden
-URL: https://github.com/Der-Jan/bw-native-desktop-test
+URL: https://github.com/Der-Jan/bitwarden-desktop-next
 BuildArch: {arch}
 {source_fields}
 Requires: ca-certificates

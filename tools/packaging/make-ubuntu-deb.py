@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory(prefix='bw-deb-') as temporary:
         for license_file in (args.source / 'vendor' / dependency).glob('LICENSE*'):
             shutil.copyfile(license_file, docs / (dependency + '-' + license_file.name))
     (docs / 'README.Debian').write_text(
-        'Unofficial development build from github.com/Der-Jan/bw-native-desktop-test.\n'
+        'Unofficial development build from github.com/Der-Jan/bitwarden-desktop-next.\n'
         'Built on Ubuntu 24.04 for ' + arch + ', source revision ' + args.revision + '.\n'
         'Start from the applications menu or run bitwarden-desktop-next.\n'
         'A working Secret Service wallet (GNOME Keyring or compatible KWallet) is required.\n'
@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory(prefix='bw-deb-') as temporary:
         f'Installed-Size: {installed_size}\nDepends: {depends}\n'
         'Recommends: gnome-keyring | libkf5wallet-bin\n'
         'Suggests: gnome-shell-extension-appindicator, libqca-qt5-2-plugins, pinentry-qt\n'
-        'Homepage: https://github.com/Der-Jan/bw-native-desktop-test\n'
+        'Homepage: https://github.com/Der-Jan/bitwarden-desktop-next\n'
         'Description: Native desktop vault client (unofficial development build)\n'
         ' Native egui client for Vaultwarden and Bitwarden servers, including\n'
         ' encrypted local storage, synchronization, mTLS, SSH agent and browser integration.\n')
