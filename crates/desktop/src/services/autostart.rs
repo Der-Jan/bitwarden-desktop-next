@@ -1,14 +1,18 @@
-//! Per-user XDG desktop autostart. Only an executable path is stored; existing unlock preferences still apply.
-pub const SUPPORTED: bool = cfg!(target_os = "linux");
+//! Per-user desktop autostart. Existing vault unlock preferences still apply.
+pub const SUPPORTED: bool = cfg!(any(target_os = "linux", windows));
 #[cfg(target_os = "linux")]
 pub use linux::{configure, enabled};
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{configure, enabled};
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn enabled() -> Result<bool, String> {
     Ok(false)
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn configure(_: bool) -> Result<bool, String> {
-    Err("Autostart currently supports Linux".into())
+    Err("Autostart is unavailable on this platform".into())
 }
 
 #[cfg(target_os = "linux")]

@@ -23,6 +23,9 @@ impl Application {
             || self.core.placement_editor.is_some()
     }
     pub(super) fn dialogs(&mut self, ctx: &egui::Context) {
+        if self.profile_save.is_some() && self.profile_save.map(|p| p.0) == self.core.server_saved {
+            self.close_profile_editor();
+        }
         if !self.core.settings_open {
             ctx.data_mut(|data| {
                 data.remove::<f32>(Id::unique("settings-content-height"));
@@ -136,9 +139,10 @@ impl Application {
                 self.core.cancel_prompt();
                 self.password = Zeroizing::default();
             } else if self.profile_open {
-                self.profile_open = false;
+                self.close_profile_editor();
             } else if self.core.settings_open {
                 self.core.settings_open = false;
+                self.close_profile_editor();
             } else if self.core.generator_open {
                 self.core.generator_open = false;
                 self.core.generator.clear();
@@ -262,6 +266,7 @@ impl Application {
                                 }
                                 if app.core.autostart_busy { ui.spinner(); }
                                 if let Some(error) = &app.core.autostart_error { ui.colored_label(ui.visuals().error_fg_color, error); }
+                                if cfg!(windows) { ui.weak("Windows Settings → Apps → Startup"); }
                                 ui.weak("Opens the app after desktop login using your existing unlock settings. No tray support is required. The app uses your platform's proxy settings.");
                             }
                             SettingsTab::Security => {
@@ -486,25 +491,8 @@ impl Application {
                             }
                             SettingsTab::Connection => {
                                 ui.heading(crate::fl!("settings-tab-connection"));
-                                if app.core.remote()
-                                    && ui
-                                        .button("Test account connection (without sync)")
-                                        .clicked()
-                                {
-                                    app.core.probe_account();
-                                }
-                                if ui.button("Server / mTLS settings").clicked() {
-                                    app.profile_open = true;
-                                    app.core.ensure_profiles();
-                                    if let Some(id) = app
-                                        .core
-                                        .active
-                                        .and_then(|uid| app.core.manager.profile_for(&uid))
-                                    {
-                                        app.core.profile =
-                                            app.core.profiles.as_ref().and_then(|s| s.get(id));
-                                    }
-                                }
+                                ui.heading(super::labels::text("Server / mTLS settings"));
+                                app.profile_form(ui, false);
                                 ui.heading("Proxy");
                                 if let Some(broker) = app.core.proxy_broker() {
                                     proxy_settings(ui, &broker);
@@ -545,7 +533,10 @@ impl Application {
                 });
             },
         );
-        self.core.settings_open = open && !self.profile_open && !close_for_os_unlock;
+        self.core.settings_open = open && !close_for_os_unlock;
+        if !self.core.settings_open {
+            self.close_profile_editor();
+        }
         if self.core.settings.uri_match_default != previous_uri_default {
             self.core.refresh_uri_default();
         }
@@ -866,7 +857,11 @@ fn proxy_settings(ui: &mut egui::Ui, broker: &services::accounts::proxy::Broker)
             let _ = open::that("ms-settings:network-proxy");
         }
     });
-    ui.weak("Read only. Change settings outside the app, then restart.");
+    if cfg!(windows) {
+        ui.weak("Windows Settings → Network & internet → Proxy");
+    } else {
+        ui.weak("Read only. Change settings outside the app, then restart.");
+    }
     ui.collapsing("Connection details", |ui| {
         egui::Frame::group(ui.style()).inner_margin(8).show(ui, |ui| {
             let width = ((ui.available_width() - 20.) / 2.).max(80.);

@@ -112,7 +112,7 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = [
 
 [target.'cfg(target_os = "windows")'.dependencies]
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-windows = { version = "=0.62.2", features = ["Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
+windows = { version = "=0.62.2", features = ["Security_Credentials_UI", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_WinRT", "Win32_UI_Shell"] }
 windows-future = "=0.3.2"
 # Isolate optional OS settings APIs from Tokio's windows-sys feature set.
 windows-settings-sys = { package = "windows-sys", version = "=0.59.0", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_Pipes", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Security_WinTrust", "Win32_Security_Cryptography"] }

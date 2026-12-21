@@ -13,6 +13,12 @@ pub struct ProfileFiles {
     pub remove_ca: bool,
 }
 impl Core {
+    pub fn server_feedback(&self) -> Option<&'static str> {
+        let (revision, message) = self.server_feedback?;
+        let profile = self.profile.as_ref()?;
+        ((profile.id, profile.revision) == revision).then_some(message)
+    }
+
     pub(super) fn restore_profile(&mut self, store: &ProfileStore) {
         match store.selected_login_profile() {
             Ok(Some(profile)) => self.profile = Some(profile),
@@ -107,6 +113,7 @@ impl Core {
         if self.profile_busy {
             return None;
         }
+        self.server_feedback = None;
         let Some(store) = self.profiles.clone() else {
             self.ensure_profiles();
             return None;
@@ -177,6 +184,7 @@ impl Core {
                 core.profile_busy = false;
                 match result {
                     Ok(Ok(p)) => {
+                        core.server_feedback = Some(((p.id, p.revision), "Server settings saved"));
                         core.profile = Some(p);
                         core.server_saved = Some(request);
                         core.profile_files = ProfileFiles::default();
@@ -288,9 +296,24 @@ impl Core {
         let (Some(store), Some(profile)) = (self.profiles.clone(), self.profile.clone()) else {
             return;
         };
+        let revision = (profile.id, profile.revision);
+        let account = self.scope().and_then(|scope| {
+            if self.manager.profile_for(&scope.uid) != Some(profile.id) {
+                return None;
+            }
+            let client = self.manager.client_for(&scope.uid)?;
+            Some((scope, client))
+        });
+        let scope = account.as_ref().map(|(scope, _)| scope.clone());
+        self.server_feedback = None;
+        self.profile_error = None;
         self.profile_busy = true;
         self.events.spawn(
             async move {
+                if let Some((_, client)) = account {
+                    return services::sdk::refresh::probe(client, crate::paths::data_dir(), store)
+                        .await;
+                }
                 let transport =
                     tokio::task::spawn_blocking(move || Transport::new(&store, profile))
                         .await
@@ -312,12 +335,15 @@ impl Core {
                     Err(format!("Server replied with {}", response.status()))
                 }
             },
-            |core, result: Result<(), String>| {
+            move |core, result: Result<(), String>| {
                 core.profile_busy = false;
+                if scope.as_ref().is_some_and(|scope| !scope.current(core)) {
+                    return;
+                }
                 match result {
                     Ok(()) => {
-                        core.profile_error = None;
-                        core.notify("Connection successful", false)
+                        core.server_feedback =
+                            Some((revision, "Saved server connection successful"));
                     }
                     Err(e) => core.profile_error = Some(e),
                 }

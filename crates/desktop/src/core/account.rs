@@ -565,26 +565,3 @@ async fn prepare_step(
             .map(|candidate| LoginStep::Ready(Box::new(candidate))),
     }
 }
-impl Core {
-    pub fn probe_account(&mut self) {
-        let Some(scope) = self.scope() else {
-            return;
-        };
-        if !self.remote() {
-            return;
-        }
-        let (Some(client), Some(store)) =
-            (self.manager.client_for(&scope.uid), self.manager.profiles())
-        else {
-            return;
-        };
-        self.spawn_scoped(
-            scope,
-            services::sdk::refresh::probe(client, crate::paths::data_dir(), store),
-            |core, result| match result {
-                Ok(()) => core.notify("Account connection successful (no sync)", false),
-                Err(e) => core.notify(e, true),
-            },
-        );
-    }
-}

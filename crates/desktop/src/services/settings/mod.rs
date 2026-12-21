@@ -92,7 +92,7 @@ pub struct Settings {
     /// directory, no code change.
     pub language: String,
 
-    /// Linux XDG desktop autostart; reconciled with the actual entry at startup.
+    /// Desktop autostart, reconciled with the actual entry at startup.
     pub open_at_login: bool,
 
     /// Opt-in local browser key release and SSH agent integrations.

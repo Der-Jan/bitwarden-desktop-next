@@ -327,6 +327,29 @@ impl Core {
             }
         }
     }
+    #[cfg(windows)]
+    fn refresh_autostart(&mut self) {
+        if self.autostart_busy || crate::paths::is_demo() {
+            return;
+        }
+        self.autostart_busy = true;
+        self.events.spawn(
+            tokio::task::spawn_blocking(services::autostart::enabled),
+            |core, result| {
+                core.autostart_busy = false;
+                match result {
+                    Ok(Ok(enabled)) => {
+                        core.settings.open_at_login = enabled;
+                        core.autostart_error = None;
+                    }
+                    Ok(Err(error)) => core.autostart_error = Some(error),
+                    Err(_) => {
+                        core.autostart_error = Some("Could not read Windows autostart".into())
+                    }
+                }
+            },
+        );
+    }
     pub fn set_open_at_login(&mut self, enabled: bool) {
         if self.autostart_busy || !services::autostart::SUPPORTED || crate::paths::is_demo() {
             return;
@@ -454,6 +477,8 @@ impl Core {
             HideToTray => self.toggle_tray(),
             Settings => {
                 self.cancel_prompt();
+                #[cfg(windows)]
+                self.refresh_autostart();
                 self.settings_open = true;
             }
             Generator | GeneratorHistory => {

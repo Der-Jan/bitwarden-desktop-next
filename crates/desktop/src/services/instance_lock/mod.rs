@@ -40,7 +40,7 @@ const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 /// Keep the startup lock until the event loop exits. This closes the race
 /// between session restoration and XDG autostart before the IPC socket is ready.
 pub struct StartupGuard {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     _file: std::fs::File,
 }
 pub fn startup_guard() -> Result<Option<StartupGuard>, String> {
@@ -48,7 +48,27 @@ pub fn startup_guard() -> Result<Option<StartupGuard>, String> {
     {
         startup_guard_at(&crate::paths::data_dir())
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        use std::{fs::OpenOptions, os::windows::fs::OpenOptionsExt};
+        use windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION;
+
+        match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(crate::paths::data_dir().join("instance.lock"))
+        {
+            Ok(file) => Ok(Some(StartupGuard { _file: file })),
+            Err(error) if error.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32) => Ok(None),
+            Err(error) => Err(format!(
+                "Cannot open the application instance lock: {error}"
+            )),
+        }
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         Ok(Some(StartupGuard {}))
     }
