@@ -1,8 +1,11 @@
 $ErrorActionPreference = 'Stop'
-$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-foreach ($name in @('CARGO_HOME', 'RUSTUP_HOME', 'VCPKG_ROOT', 'VCPKGRS_TRIPLET', 'OPENSSL_DIR', 'OPENSSL_STATIC', 'CARGO_BUILD_JOBS')) {
-    $value = [Environment]::GetEnvironmentVariable($name, 'Machine')
-    if ($value) { Set-Item "Env:$name" $value }
+# Keep the toolchain and OpenSSL paths supplied by the hosted runner.
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+    foreach ($name in @('CARGO_HOME', 'RUSTUP_HOME', 'VCPKG_ROOT', 'VCPKGRS_TRIPLET', 'OPENSSL_DIR', 'OPENSSL_STATIC', 'CARGO_BUILD_JOBS')) {
+        $value = [Environment]::GetEnvironmentVariable($name, 'Machine')
+        if ($value) { Set-Item "Env:$name" $value }
+    }
 }
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath

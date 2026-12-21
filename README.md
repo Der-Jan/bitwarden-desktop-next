@@ -21,6 +21,20 @@ and tag the release commit as `vMAJOR.MINOR.PATCH`. The About dialog, HTTP
 user agent, Windows version resources and packaging tools use this version.
 The SDK and server compatibility header have independent versions.
 
+## Automated packages
+
+[Desktop packages](https://github.com/Der-Jan/bw-native-desktop-test/actions/workflows/desktop.yml)
+builds Ubuntu 24.04 amd64, Fedora 44 x86_64 and portable Windows x64 on
+pushes to `egui-migration`. Each job retains its package and SHA-256 checksum
+for 14 days. The Windows executable is unsigned.
+
+A pushed version tag matching the desktop manifest runs the same builds.
+After all three pass, GitHub verifies the checksums, attests the build
+provenance and publishes the packages and `SHA256SUMS` on the
+[Releases page](https://github.com/Der-Jan/bw-native-desktop-test/releases).
+To verify a download, run `gh attestation verify FILE --repo Der-Jan/bw-native-desktop-test`
+with the downloaded file path in place of `FILE`.
+
 ## Project plans
 
 Proposed hardening and server integration requirements:
