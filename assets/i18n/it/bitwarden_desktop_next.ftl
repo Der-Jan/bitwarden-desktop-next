@@ -663,3 +663,6 @@ ssh-agent-setup-copied = SSH_AUTH_SOCK command copied
 ssh-approval-bound-once = The host key is verified, but this signing request is not host-bound. Only one-use approval is available.
 
 ssh-approval-window-open = SSH approval is waiting in its confirmation window. Press Esc to cancel.
+
+detail-show-value = Mostra valore
+detail-hide-value = Nascondi valore

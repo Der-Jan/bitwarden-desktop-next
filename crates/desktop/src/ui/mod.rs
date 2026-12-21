@@ -39,6 +39,7 @@ pub struct Application {
     list_epoch: u64,
     pub prompt_seen: Option<uuid::Uuid>,
     pub reveal: bool,
+    revealed_field: Option<Id>,
     pub focus_search: bool,
     pub focus_login: bool,
     pub challenge_seen: bool,
@@ -113,6 +114,7 @@ impl Application {
             list_epoch,
             prompt_seen: None,
             reveal: false,
+            revealed_field: None,
             focus_search: false,
             focus_login: true,
             challenge_seen: false,
@@ -188,6 +190,7 @@ impl Application {
 
             self.magnify_query.clear();
             self.reveal = false;
+            self.revealed_field = None;
             self.send_editor = None;
             self.send_query.clear();
             self.icon_textures.clear();
@@ -373,6 +376,8 @@ impl Application {
             self.sidebar(ui);
             if self.core.detail_open {
                 self.details_panel(ui);
+            } else {
+                self.revealed_field = None;
             }
             egui::CentralPanel::default()
                 .frame(egui::Frame::central_panel(ui.style()).fill(ui.visuals().extreme_bg_color))

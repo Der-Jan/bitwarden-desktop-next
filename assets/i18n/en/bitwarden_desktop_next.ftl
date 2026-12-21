@@ -787,3 +787,6 @@ vault-sort-descending = Descending
 
 settings-tab-general = General
 settings-tab-connection = Connection
+
+detail-show-value = Show value
+detail-hide-value = Hide value

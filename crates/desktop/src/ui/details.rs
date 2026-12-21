@@ -118,6 +118,7 @@ const SECTIONS: &[SectionSchema] = &[
 ];
 impl Application {
     pub(super) fn details_panel(&mut self, ui: &mut egui::Ui) {
+        let previous = self.revealed_field.take();
         egui::Panel::right("item-details")
             .frame(egui::Frame::side_top_panel(ui.style()).fill(ui.visuals().extreme_bg_color))
             .default_size(390.)
@@ -176,6 +177,15 @@ impl Application {
                 let folders: Vec<_> = self.core.current_cache().map(|c| c.folders.iter().map(|f| (f.id, f.name.clone())).collect()).unwrap_or_default();
                 let data = serde_json::to_value(detail).unwrap_or(Value::Null);
                 let uri_default=self.core.effective_uri_default();
+                let item = Id::unique(("detail-field", self.core.active, id, detail.revision_date));
+                let mut render_field = |ui: &mut egui::Ui, label: &str, text: &str, secret: Option<Id>| {
+                    let mut visible = secret.is_some() && secret == previous;
+                    let copy = read_field(ui, label, text, secret.is_some().then_some(&mut visible));
+                    if visible && (secret != previous || self.revealed_field.is_none()) {
+                        self.revealed_field = secret;
+                    }
+                    copy
+                };
                 let mut copy = None;
                 let mut edit = false;
                 let mut placement = false;
@@ -228,7 +238,6 @@ impl Application {
                             if self.core.remote() {
                                 placement = ui.add_enabled(change_ready && detail.deleted_date.is_none() && detail.edit && detail.view_password && !self.core.active.is_some_and(|uid|self.core.manager.has_placement_intent(&uid)),egui::Button::new("Vault / collections…")).clicked();
                             }
-                            ui.checkbox(&mut self.reveal, super::labels::text("Reveal secrets"));
                         });
                         if local_edit {
                             if local_conflict {
@@ -252,7 +261,7 @@ impl Application {
                             for (key, label, sensitive) in *fields {
                                 if let Some(text) =
                                     data[*section][*key].as_str().filter(|s| !s.is_empty())
-                                    && read_field(ui, label, text, *sensitive && !self.reveal)
+                                    && render_field(ui, label, text, sensitive.then(|| item.with((section, key))))
                                 {
                                     copy = Some(match (*section, *key) {
                                         ("login", "username") => CopyField::Username,
@@ -268,7 +277,7 @@ impl Application {
                         if let Some(uris) = data["login"]["uris"].as_array() {
                             for (i, uri) in uris.iter().enumerate() {
                                 if let Some(text) = uri["uri"].as_str() {
-                                    if read_field(ui, "Website", text, false) {
+                                    if render_field(ui, "Website", text, None) {
                                         copy = Some(CopyField::Url(i));
                                     }
                                     ui.weak(format!("Match: {}",crate::services::uri_matching::description(crate::services::uri_matching::from_number(uri["match"].as_u64()),uri_default)));
@@ -281,13 +290,16 @@ impl Application {
                         if data["login"]["totp"]
                             .as_str()
                             .is_some_and(|s| !s.is_empty())
-                            && ui.button("Copy current verification code").clicked()
+                            && ui.horizontal(|ui| {
+                                ui.label("Current verification code");
+                                field_button(ui, crate::assets::COPY, super::labels::text("Copy verification code (TOTP)"))
+                            }).inner
                         {
                             copy = Some(CopyField::Totp);
                         }
                         if let Some(notes) = data["notes"].as_str().filter(|s| !s.is_empty()) {
                             ui.separator();
-                            if read_field(ui, "Notes", notes, false) {
+                            if render_field(ui, "Notes", notes, None) {
                                 copy = Some(CopyField::Json("/notes".into()));
                             }
                         }
@@ -296,11 +308,11 @@ impl Application {
                             ui.strong(super::labels::text("Custom fields"));
                             for (i, field) in fields.iter().enumerate() {
                                 if let Some(text) = field["value"].as_str()
-                                    && read_field(
+                                    && render_field(
                                         ui,
                                         field["name"].as_str().unwrap_or("Field"),
                                         text,
-                                        field["type"] == 1 && !self.reveal,
+                                        (field["type"] == 1).then(|| item.with(("custom", i))),
                                     )
                                 {
                                     copy = Some(CopyField::Custom(i));
@@ -332,13 +344,13 @@ impl Application {
                             ui.collapsing("Password history", |ui| {
                                 for (i, entry) in history.iter().enumerate() {
                                     if let Some(text) = entry["password"].as_str()
-                                        && read_field(
+                                        && render_field(
                                             ui,
                                             entry["lastUsedDate"]
                                                 .as_str()
                                                 .unwrap_or("Previous password"),
                                             text,
-                                            !self.reveal,
+                                            Some(item.with(("history", i))),
                                         )
                                     {
                                         copy = Some(CopyField::Json(format!(
@@ -680,23 +692,45 @@ impl Application {
             .copy(text, services::clipboard::Sensitivity::Sensitive);
     }
 }
-fn read_field(ui: &mut egui::Ui, label: &str, text: &str, hidden: bool) -> bool {
+fn field_button(
+    ui: &mut egui::Ui,
+    (uri, bytes): (&'static str, &'static [u8]),
+    hint: String,
+) -> bool {
+    let image = egui::Image::from_bytes(uri, bytes)
+        .fit_to_exact_size(egui::Vec2::splat(18.))
+        .alt_text(hint.clone());
+    ui.add(egui::Button::image(image).image_tint_follows_text_color(true))
+        .on_hover_text(hint)
+        .clicked()
+}
+
+fn read_field(ui: &mut egui::Ui, label: &str, text: &str, mut visible: Option<&mut bool>) -> bool {
     ui.add_space(5.);
     ui.weak(super::labels::text(label));
-    let mut copy = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.add(
-            egui::Label::new(if hidden {
-                "••••••••"
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+        let copy = field_button(ui, crate::assets::COPY, super::labels::text("Copy"));
+        if let Some(shown) = visible.as_deref_mut() {
+            let (icon, hint) = if *shown {
+                (crate::assets::HIDE_VALUE, crate::fl!("detail-hide-value"))
             } else {
-                text
-            })
-            .wrap()
-            .selectable(false),
-        );
-        copy = ui.small_button(super::labels::text("Copy")).clicked();
-    });
-    copy
+                (crate::assets::SHOW_VALUE, crate::fl!("detail-show-value"))
+            };
+            if field_button(ui, icon, hint) {
+                *shown = !*shown;
+            }
+        }
+        let value = if visible.is_some_and(|shown| !*shown) {
+            "••••••••"
+        } else {
+            text
+        };
+        ui.vertical(|ui| {
+            ui.add(egui::Label::new(value).wrap().selectable(false));
+        });
+        copy
+    })
+    .inner
 }
 pub(super) fn edit_field(
     ui: &mut egui::Ui,

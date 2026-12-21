@@ -675,3 +675,6 @@ ssh-approval-window-open = SSH-Freigabe wartet im Bestätigungsfenster. Esc bric
 
 settings-tab-general = Allgemein
 settings-tab-connection = Verbindung
+
+detail-show-value = Wert anzeigen
+detail-hide-value = Wert ausblenden

@@ -61,6 +61,18 @@ pub const SIDEBAR_COLLAPSE: (&str, &[u8]) = (
     "bytes://ui-sidebar-collapse.svg",
     br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m11 5-7 7 7 7 M20 5l-7 7 7 7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
 );
+pub const COPY: (&str, &[u8]) = (
+    "bytes://ui-copy.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></g></svg>"#,
+);
+pub const SHOW_VALUE: (&str, &[u8]) = (
+    "bytes://ui-show_value.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></g></svg>"#,
+);
+pub const HIDE_VALUE: (&str, &[u8]) = (
+    "bytes://ui-hide_value.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M6 6.8Q3.5 9 2 12Q9 23 17 17.5M10 5Q17 4 22 12L19.5 15.5M10 10a3 3 0 0 0 4 4"/></g></svg>"#,
+);
 pub const SORT_ASCENDING: (&str, &[u8]) = (
     "bytes://ui-sort-ascending.svg",
     br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 20V4 M5 11l7-7 7 7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
