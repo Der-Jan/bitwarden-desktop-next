@@ -40,11 +40,11 @@ jobs:
           pattern: desktop-*
           merge-multiple: true
           path: release
-      - name: Verify the three packages
+      - name: Verify the packages
         working-directory: release
         run: |
           stem="bitwarden-desktop-next-${TAG#v}"
-          for file in "$stem-ubuntu24.04-amd64.deb" "$stem-fedora44-x86_64.rpm" "$stem-windows-x64.exe"; do
+          for file in "$stem-ubuntu24.04-amd64.deb" "$stem-fedora44-x86_64.rpm" "$stem-windows-x64.exe" "$stem-windows-x64-setup.exe"; do
             # GNU sha256sum uses a binary marker on Windows and a space on Linux.
             expected=$(cut -c1-64 "$file.sha256")
             [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
@@ -61,7 +61,8 @@ jobs:
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Bitwarden Desktop Next $TAG" --generate-notes \
-            --notes "Unofficial community build. The portable Windows executable is unsigned." \
+            --notes "Unofficial community build. Windows builds are unsigned. Browser integration requires the installer." \
             "bitwarden-desktop-next-${TAG#v}-ubuntu24.04-amd64.deb" \
             "bitwarden-desktop-next-${TAG#v}-fedora44-x86_64.rpm" \
-            "bitwarden-desktop-next-${TAG#v}-windows-x64.exe" SHA256SUMS
+            "bitwarden-desktop-next-${TAG#v}-windows-x64.exe" \
+            "bitwarden-desktop-next-${TAG#v}-windows-x64-setup.exe" SHA256SUMS

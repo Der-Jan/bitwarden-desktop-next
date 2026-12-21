@@ -34,8 +34,6 @@ pub struct Application {
     pub profile_allowed: String,
     pub profile_loaded: Option<(uuid::Uuid, u64)>,
     pub profile_save: Option<(uuid::Uuid, u64)>,
-    #[cfg(not(windows))]
-    pub installed_browsers: Vec<services::browser_integration::Browser>,
     pub clear_epoch: u64,
     list_epoch: u64,
     pub prompt_seen: Option<uuid::Uuid>,
@@ -70,8 +68,6 @@ pub struct Application {
     pub export_organization: Option<bitwarden_core::OrganizationId>,
     pub always_on_top: bool,
     pub browser_seen: Option<uuid::Uuid>,
-    #[cfg(not(windows))]
-    pub browser_choice: services::browser_integration::Browser,
     pub ssh_seen: Option<uuid::Uuid>,
     pub ssh_viewport_open: bool,
     pub magnify_query: String,
@@ -94,13 +90,6 @@ impl Application {
     }
     pub(crate) fn from_core(core: Core, font_description: String) -> Self {
         let list_epoch = core.list_epoch;
-        #[cfg(not(windows))]
-        let installed_browsers = services::browser_integration::Browser::installed();
-        #[cfg(not(windows))]
-        let browser_choice = installed_browsers
-            .first()
-            .copied()
-            .unwrap_or(services::browser_integration::Browser::Chrome);
         Self {
             surface: window_loop::Surface::Main,
             core,
@@ -148,10 +137,6 @@ impl Application {
             export_organization: None,
             always_on_top: false,
             browser_seen: None,
-            #[cfg(not(windows))]
-            browser_choice,
-            #[cfg(not(windows))]
-            installed_browsers,
             ssh_seen: None,
             ssh_viewport_open: false,
             magnify_query: String::new(),

@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory(prefix='rpm-', dir=ROOT / 'target') as temporar
         'A working D-Bus user session and Secret Service wallet are required.\n'
         'Use the existing KWallet or GNOME Keyring provider; avoid competing providers.\n'
         'KWallet encrypted sessions may need qca-qt6-ossl; GPG wallets need graphical pinentry.\n'
-        'Browser registration is enabled explicitly from the application settings.\n'
+        'Browser hosts are registered system-wide. Enable unlock per user in Settings.\n'
         'Installation does not start the app or create autostart entries.\n'
         'User vault data is outside this package and is retained on removal.\n')
     licenses = []
@@ -104,6 +104,21 @@ with tempfile.TemporaryDirectory(prefix='rpm-', dir=ROOT / 'target') as temporar
             shutil.copyfile(original, sources / name)
             licenses.append(name)
     source_names = [APP, 'bitwarden-browser-proxy', APP + '.desktop', 'icon.png', 'README.RPM', *licenses]
+    host_install = []
+    host_files = []
+    for family, directories in {
+        'chromium': ('/etc/opt/chrome', '/etc/chromium', '/etc/opt/edge'),
+        'firefox': ('%{_libdir}/mozilla',),
+    }.items():
+        name = family + '.json'
+        (sources / name).write_bytes(subprocess.check_output(
+            [sources / 'bitwarden-browser-proxy', '--manifest', family]))
+        index = len(source_names)
+        source_names.append(name)
+        for directory in directories:
+            path = directory + '/native-messaging-hosts/com.8bit.bitwarden.json'
+            host_install.append(f'install -D -m 0644 "%{{SOURCE{index}}}" "%{{buildroot}}{path}"')
+            host_files.append('%config(noreplace) ' + path)
     source_fields = '\n'.join(f'Source{index}: {name}' for index, name in enumerate(source_names))
     license_install = '\n'.join(f'install -m 0644 "%{{SOURCE{index + 5}}}" "%{{buildroot}}%{{_licensedir}}/%{{name}}/{name}"' for index, name in enumerate(licenses))
     # These libraries are loaded at runtime rather than all appearing in DT_NEEDED.
@@ -145,8 +160,10 @@ install -D -m 0644 "%{{SOURCE3}}" "%{{buildroot}}%{{_datadir}}/icons/hicolor/102
 install -D -m 0644 "%{{SOURCE4}}" "%{{buildroot}}%{{_docdir}}/%{{name}}/README.RPM"
 install -d "%{{buildroot}}%{{_licensedir}}/%{{name}}"
 {license_install}
+{chr(10).join(host_install)}
 
 %files
+{chr(10).join(host_files)}
 %{{_bindir}}/{APP}
 %{{_bindir}}/bitwarden-browser-proxy
 %{{_datadir}}/applications/{APP}.desktop

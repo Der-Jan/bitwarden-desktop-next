@@ -39,6 +39,17 @@ with tempfile.TemporaryDirectory(prefix='bw-deb-') as temporary:
         shutil.copy2(args.target / 'release' / name, binary_dir / name)
         subprocess.run(['strip', '--strip-unneeded', str(binary_dir / name)], check=True)
         (binary_dir / name).chmod(0o755)
+    manifests = []
+    for family, directories in {
+        'chromium': ('etc/opt/chrome', 'etc/chromium', 'etc/opt/edge'),
+        'firefox': ('usr/lib/mozilla',),
+    }.items():
+        contents = subprocess.check_output([binary_dir / 'bitwarden-browser-proxy', '--manifest', family])
+        for directory in directories:
+            path = root / directory / 'native-messaging-hosts/com.8bit.bitwarden.json'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(contents)
+            manifests.append('/' + str(path.relative_to(root)))
     applications = root / 'usr/share/applications'
     applications.mkdir(parents=True)
     entry = applications / (app + '.desktop')
@@ -68,7 +79,7 @@ with tempfile.TemporaryDirectory(prefix='bw-deb-') as temporary:
         'KWallet 5 on Ubuntu 24.04 needs libqca-qt5-2-plugins for encrypted sessions.\n'
         'GPG-protected wallets need a graphical pinentry, such as pinentry-qt.\n'
         'On GNOME, tray support needs an AppIndicator extension; the window works without it.\n'
-        'Browser integration is enabled and registered explicitly in the app settings.\n'
+        'Browser hosts are registered system-wide. Enable unlock per user in Settings.\n'
         'This package does not enable autostart or modify browser profiles at installation.\n')
     debian = work / 'debian'
     debian.mkdir(exist_ok=True)
@@ -81,6 +92,8 @@ with tempfile.TemporaryDirectory(prefix='bw-deb-') as temporary:
     depends += ', ca-certificates, libegl1, libgl1, libxkbcommon0, libxkbcommon-x11-0, libxcursor1, libxi6, libxrandr2'
     control = root / 'DEBIAN'
     control.mkdir()
+    # Preserve pre-existing administrator registrations, including on upgrade.
+    (control / 'conffiles').write_text(''.join(path + '\n' for path in manifests))
     installed_size = (sum(p.stat().st_size for p in root.rglob('*') if p.is_file()) + 1023) // 1024
     (control / 'control').write_text(
         f'Package: {app}\nVersion: {version}\nArchitecture: {arch}\n'

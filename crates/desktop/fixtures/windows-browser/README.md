@@ -1,9 +1,9 @@
 # Windows Native Messaging fixture
 
-Use the optimized Windows desktop EXE with the installed Microsoft Edge browser:
+Use the optimized Windows setup component from the release target directory alongside the proxy and desktop EXE with the installed Microsoft Edge browser:
 
 ```powershell
-.\bitwarden-desktop-next.exe --check-windows-browser --browser-fixture C:\src\bw-native-desktop\crates\desktop\fixtures\windows-browser
+.\bitwarden-browser-setup.exe --check-windows-browser --browser-fixture C:\src\bw-native-desktop\crates\desktop\fixtures\windows-browser
 ```
 
 The diagnostic creates an isolated Edge profile, temporarily registers its own

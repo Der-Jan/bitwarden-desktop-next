@@ -209,47 +209,6 @@ impl Core {
             approval.respond(decision);
         }
     }
-    #[cfg(not(windows))]
-    pub fn register_browser(&mut self, browser: services::browser_integration::Browser) {
-        if self.browser_registration_busy || !self.settings.browser_integration {
-            return;
-        }
-        self.browser_registration_busy = true;
-        let path = self.browser.path().to_path_buf();
-        self.events.spawn(
-            tokio::task::spawn_blocking(move || {
-                services::browser_integration::register(browser, &path)
-            }),
-            |core, result| {
-                core.browser_registration_busy = false;
-                match result {
-                    Ok(Ok(message)) => core.notify(message, false),
-                    Ok(Err(error)) => core.notify(error, true),
-                    Err(_) => core.notify("Browser registration failed", true),
-                }
-            },
-        );
-    }
-    #[cfg(not(windows))]
-    pub fn restore_browser_registration(&mut self) {
-        if self.browser_registration_busy {
-            return;
-        }
-        self.settings.browser_integration = false;
-        self.save_settings();
-        self.browser_registration_busy = true;
-        self.events.spawn(
-            tokio::task::spawn_blocking(services::browser_integration::restore_registration),
-            |core, result| {
-                core.browser_registration_busy = false;
-                match result {
-                    Ok(Ok(message)) => core.notify(message, false),
-                    Ok(Err(error)) => core.notify(error, true),
-                    Err(_) => core.notify("Browser registration restore failed", true),
-                }
-            },
-        );
-    }
     pub fn revoke_browser_approvals(&mut self) {
         if self.browser_registration_busy {
             return;

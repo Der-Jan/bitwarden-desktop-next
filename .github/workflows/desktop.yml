@@ -96,7 +96,7 @@ jobs:
               rpm -qpl *.rpm
             '
 
-      - name: Build portable Windows executable
+      - name: Build Windows installer and portable executable
         if: matrix.extension == 'exe'
         shell: pwsh
         run: |
@@ -111,6 +111,11 @@ jobs:
           $env:OPENSSL_DIR = Join-Path $env:VCPKG_ROOT "installed\$env:VCPKGRS_TRIPLET"
           & "$env:VCPKG_ROOT\vcpkg.exe" install openssl:x64-windows-static-md --disable-metrics
           if ($LASTEXITCODE) { throw 'OpenSSL installation failed' }
+          if (!(Get-Command makensis.exe -ErrorAction SilentlyContinue) -and
+              !(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          }
           ./tools/windows-dev/Build-Release.ps1 -Unsigned
 
       - name: Prepare download
@@ -120,7 +125,12 @@ jobs:
           case "${{ matrix.extension }}" in
             deb) cp dist/ubuntu-24.04/*.deb "output/$PACKAGE" ;;
             rpm) cp dist/fedora-44/*.rpm "output/$PACKAGE" ;;
-            exe) cp dist/windows-x64/bitwarden-desktop-next-windows-x64.exe "output/$PACKAGE" ;;
+            exe)
+              cp dist/windows-x64/bitwarden-desktop-next-windows-x64.exe "output/$PACKAGE"
+              setup="${PACKAGE%.exe}-setup.exe"
+              cp dist/windows-x64/bitwarden-desktop-next-windows-x64-setup.exe "output/$setup"
+              (cd output && sha256sum "$setup" > "$setup.sha256")
+              ;;
           esac
           cd output
           sha256sum "$PACKAGE" > "$PACKAGE.sha256"

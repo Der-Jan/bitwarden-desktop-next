@@ -328,7 +328,7 @@ impl SecretStore {
     }
 }
 
-pub use crate::services::private_files::{atomic_write, private_dir, read_bounded, sync_dir};
+pub use crate::services::private_files::{atomic_write, read_bounded, sync_dir};
 
 #[cfg(test)]
 pub(crate) mod test_support {

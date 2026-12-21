@@ -37,12 +37,41 @@ fn main() {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     use std::{io, os::unix::fs::MetadataExt, path::PathBuf};
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if args.len() < 5 || args[0] != "--socket" || args[2] != "--app" {
-        return Err("Invalid native host invocation".into());
+    // Generate package manifests from the same allowlist used at runtime.
+    if let [flag, family] = args.as_slice()
+        && flag == "--manifest"
+    {
+        let mut manifest = serde_json::json!({
+            "name":"com.8bit.bitwarden", "description":"Bitwarden native desktop unlock",
+            "type":"stdio", "path":"/usr/bin/bitwarden-browser-proxy"
+        });
+        match family.as_str() {
+            "firefox" => manifest["allowed_extensions"] = serde_json::json!([wire::FIREFOX_ID]),
+            "chromium" => {
+                manifest["allowed_origins"] = serde_json::json!(
+                    wire::CHROMIUM_IDS
+                        .iter()
+                        .map(|id| format!("chrome-extension://{id}/"))
+                        .collect::<Vec<_>>()
+                )
+            }
+            _ => return Err("Unknown browser family".into()),
+        }
+        println!("{}", serde_json::to_string_pretty(&manifest)?);
+        return Ok(());
     }
-    let socket = PathBuf::from(&args[1]);
-    let expected_app = PathBuf::from(&args[3]).canonicalize()?;
-    let origin = wire::extension_origin(&args[4..]).ok_or("Unrecognized browser extension")?;
+    let data = dirs::data_local_dir()
+        .ok_or("Missing data directory")?
+        .join("bitwarden-desktop-next");
+    let socket = wire::socket_path(&data);
+    let expected_app = PathBuf::from("/usr/bin/bitwarden-desktop-next").canonicalize()?;
+    // Legacy per-user launchers can shadow package manifests. Never accept
+    // an alternate socket or executable from their arguments.
+    let native_args = match args.as_slice() {
+        [s, _, a, _, rest @ ..] if s == "--socket" && a == "--app" => rest,
+        rest => rest,
+    };
+    let origin = wire::extension_origin(native_args).ok_or("Unrecognized browser extension")?;
     let browser = wire::browser_process(std::process::id()).ok_or("Unrecognized browser parent")?;
     if browser.label.is_empty() || !browser.executable.is_absolute() {
         return Err("Invalid browser identity".into());

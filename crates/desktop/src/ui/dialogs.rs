@@ -392,24 +392,9 @@ impl Application {
                                 ui.weak("An unlocked desktop vault is required. Pair a browser once to allow future unlocks.");
                                 if !cfg!(any(target_os="linux", windows)) { ui.weak("Browser unlock is not yet available on this platform."); }
                                 ui.label(app.core.browser.status());
-                                #[cfg(not(windows))]
-                                {
-                                if app.installed_browsers.is_empty() { ui.weak("No supported browser detected on this computer."); }
-                                egui::ComboBox::from_id_salt("browser-registration")
-                                    .selected_text(if app.installed_browsers.is_empty() { "No browser installed" } else { app.browser_choice.label() }).show_ui(ui, |ui| {
-                                        for &browser in &app.installed_browsers {
-                                            ui.selectable_value(&mut app.browser_choice, browser, browser.label());
-                                        }
-                                    });
-                                if ui.small_button("Refresh browser list").clicked() {
-                                    app.installed_browsers = services::browser_integration::Browser::installed();
-                                    if !app.installed_browsers.contains(&app.browser_choice)
-                                        && let Some(browser) = app.installed_browsers.first() { app.browser_choice = *browser; }
-                                }
-                                ui.add_enabled_ui(!app.core.browser_registration_busy, |ui| {
-                                    if ui.add_enabled(available && !app.installed_browsers.is_empty() && app.core.settings.browser_integration, egui::Button::new("Register selected browser")).clicked() { app.core.register_browser(app.browser_choice); }
-                                    if ui.button("Undo browser connection setup").on_hover_text("Restores the previous browser connection, or removes this app’s registration if there was none.").clicked() { app.core.restore_browser_registration(); }
-                                });
+                                #[cfg(target_os = "linux")]
+                                if !available {
+                                    ui.weak("Browser unlock requires the desktop app and proxy installed by the DEB or RPM package.");
                                 }
                                 ui.add_enabled_ui(!app.core.browser_registration_busy, |ui| {
                                     let count = app.core.browser.permanent_approvals();

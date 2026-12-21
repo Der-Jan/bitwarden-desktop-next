@@ -24,9 +24,9 @@ The SDK and server compatibility header have independent versions.
 ## Automated packages
 
 [Desktop packages](https://github.com/Der-Jan/bitwarden-desktop-next/actions/workflows/desktop.yml)
-builds Ubuntu 24.04 amd64, Fedora 44 x86_64 and portable Windows x64 on
+builds Ubuntu 24.04 amd64, Fedora 44 x86_64 and Windows x64 (installer and portable EXE) on
 pushes to `main`. Each job retains its package and SHA-256 checksum
-for 14 days. The Windows executable is unsigned.
+for 14 days. Both Windows downloads are unsigned. Browser unlock requires the Windows installer or a Linux package.
 
 A pushed version tag matching the desktop manifest runs the same builds.
 After all three pass, GitHub verifies the checksums, attests the build

@@ -93,10 +93,15 @@ vault profiles, browser state or credential-store contents. Application Windows
 build/GUI/platform compatibility remains a separate porting task; provisioning
 the VM does not establish that the app works on Windows.
 
-## Signed portable release
+## Windows release
 
 Run the release build from the Windows source checkout as `bwdev`. It produces
-an unsigned portable EXE by default.
+an unsigned portable EXE and a per-user installer in `dist/windows-x64`.
+Install NSIS 3 with `choco install nsis -y` before building. The release script
+builds the proxy first, then embeds its SHA-256 digest in the desktop app.
+Only the installer manages [browser integration](../../docs/browser-integration.md).
+The installer component used to manage registrations runs from a temporary
+directory. The installed browser proxy is a separate executable.
 
 ```powershell
 .\tools\windows-dev\Build-Release.ps1

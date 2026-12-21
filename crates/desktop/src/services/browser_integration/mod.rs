@@ -4,8 +4,6 @@ mod browsers;
 #[cfg(windows)]
 mod installed;
 mod legacy;
-#[cfg(not(windows))]
-mod registration;
 mod sdk_ipc;
 mod server;
 mod trust;
@@ -14,8 +12,6 @@ mod windows;
 pub mod wire;
 use crate::services::sdk::BrowserSession;
 pub use browsers::Browser;
-#[cfg(not(windows))]
-pub use registration::{install as register, restore as restore_registration};
 use std::{
     path::PathBuf,
     sync::{
@@ -124,9 +120,6 @@ impl BrowserRuntime {
     pub fn status(&self) -> String {
         self.shared.state.lock().unwrap().status.clone()
     }
-    pub fn path(&self) -> &std::path::Path {
-        &self.path
-    }
     pub fn permanent_approvals(&self) -> usize {
         // Never block an egui frame on a worker's durable write.
         self.shared.trust.try_lock().map_or(0, |store| store.len())
@@ -156,6 +149,10 @@ impl BrowserRuntime {
         #[cfg(not(windows))]
         {
             cfg!(target_os = "linux")
+                && std::env::current_exe().is_ok_and(|exe| {
+                    exe == std::path::Path::new("/usr/bin/bitwarden-desktop-next")
+                        && exe.with_file_name("bitwarden-browser-proxy").is_file()
+                })
         }
     }
     pub fn configure(&mut self, enabled: bool) {
@@ -314,17 +311,7 @@ impl Connection {
 }
 #[cfg(all(unix, not(test)))]
 fn socket_path() -> PathBuf {
-    use std::os::unix::ffi::OsStrExt;
-    let hash = openssl::sha::sha256(crate::paths::data_dir().as_os_str().as_bytes());
-    let suffix: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
-    let directory = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(|path| PathBuf::from(path).join("bitwarden-desktop-next"))
-        .unwrap_or_else(|| {
-            std::env::temp_dir().join(format!("bitwarden-desktop-next-{}", unsafe {
-                libc::geteuid()
-            }))
-        });
-    directory.join(format!("browser-{suffix}.sock"))
+    wire::socket_path(&crate::paths::data_dir())
 }
 
 #[cfg(windows)]

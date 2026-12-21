@@ -1,15 +1,14 @@
 # Browser integration
 
-Settings → Integrations provides opt-in browser registration. Linux supports
-Helium, Edge, Chrome, Chromium and Firefox; Windows supports Edge, Chrome,
-Chromium and Firefox. No registration is made on application startup or during
-a build. Vivaldi and Brave are not registration targets.
+Install the DEB or RPM on Linux, or select **Browser integration** in
+the Windows installer. Restart the browser after installation. Native host
+registration covers Chrome, Chromium, Edge and Firefox, including later
+browser installations. Each user controls unlock in Settings → Integrations.
 
 ## Trying it
 
 1. Unlock the desired account in the desktop application.
-2. Enable **Allow browser unlock from this desktop app**, select your installed browser,
-   and press **Register selected browser**.
+2. Enable **Allow browser unlock from this desktop app** in Settings → Integrations.
 3. Sign into the official Bitwarden extension using the same account and server.
    Enable its **Unlock with biometrics** setting. The extension's terminology
    is inherited from its native messaging protocol: this application asks for
@@ -24,21 +23,28 @@ cache or configure its server/mTLS transport. The extension still manages those
 independently. The desktop must already be unlocked; a locked desktop is not
 unlocked by a browser request. This is shared key access, not server SSO.
 
-Use **Undo browser connection setup** to disable integration and restore
-the previous native host manifest. Existing official desktop registrations are
-backed up before replacement. If another application has subsequently changed
-the manifest, restoration leaves it alone and retains the backup.
+Disable browser unlock in Settings to stop accepting requests. Use
+**Forget saved approvals** to revoke persistent grants. Removing or updating
+the application leaves vault data and preferences in place.
 
 ## Linux installation and transport
 
-The package includes `bitwarden-browser-proxy` beside the GUI executable. A
-private launcher in the application data directory selects this executable,
-the exact GUI executable and a deterministic profile-specific Unix socket.
-For Helium the manifest is normally installed in
-`~/.config/net.imput.helium/NativeMessagingHosts/com.8bit.bitwarden.json`.
-Chromium configuration follows `XDG_CONFIG_HOME`; a separate desktop preview
-can set `BITWARDEN_BROWSER_CONFIG_HOME` to the real browser configuration root.
-Firefox uses `~/.mozilla/native-messaging-hosts`.
+The normal DEB and RPM include the proxy and system-wide
+`com.8bit.bitwarden.json` manifests under `native-messaging-hosts` in
+`/etc/opt/chrome`, `/etc/chromium`, `/etc/opt/edge` and
+`/usr/lib/mozilla` (Ubuntu) or `/usr/lib64/mozilla` (Fedora).
+The package manager tracks the manifests as configuration files. A conflicting
+package can prevent installation. Check the active host path before replacing
+any administrator configuration. The expected path is
+`/usr/bin/bitwarden-browser-proxy`.
+
+User manifests can override system registrations. Before upgrading, use
+**Undo browser connection setup** in the old app if you want to restore the
+previous provider. Existing user profiles are left intact. Older launchers
+that invoke the packaged proxy remain compatible. The proxy derives the
+socket from the current user's data and runtime directories and checks for
+`/usr/bin/bitwarden-desktop-next`. Helium requires a build that honors
+Chromium's system manifest or an existing per-user registration.
 
 The manifest allows only official Bitwarden extension IDs. The proxy checks
 the browser-supplied origin, the parent browser executable and the GUI socket
@@ -149,8 +155,7 @@ passed an interactive acceptance check.
 
 Workspace tests cover actual SDK Noise interoperation, legacy SDK encryption
 interoperation, approval/denial, incorrect accounts, expired/replayed/tampered
-requests, lock/session/disconnect revocation, socket permissions, framing limits,
-and registration backup/restoration. A disposable TLS account verifies that
+requests, lock/session/disconnect revocation, socket permissions and framing limits. A disposable TLS account verifies that
 local and server account IDs remain distinct.
 
 A native test used the installed Helium executable with a separate disposable
@@ -172,25 +177,22 @@ KDE preview uses Wayland/EGL.
 
 ## Windows Native Messaging
 
-Under Settings → Integrations, enable browser unlock, choose an installed browser
-and use **Register selected browser**. Edge, Chrome, Chromium and Firefox have
-per-user registry targets. Helium is not yet a Windows registration target.
-The standalone desktop EXE installs a private host copy named
-`browser-host/bitwarden-browser-proxy.exe` with its profile-specific configuration.
-It enters a bounded stdio relay before initializing the GUI, logging or any vault
-profile. No installer or separately downloaded helper EXE is needed.
+Run the per-user Windows installer with **Browser integration** selected.
+It installs the desktop under `%LOCALAPPDATA%\Programs\Bitwarden Desktop Next`
+and a separate relay under `%LOCALAPPDATA%\bitwarden-desktop-next\browser-host`.
+Close the desktop and browsers before updating. Setup replaces the old full
+desktop copy in that directory. Run setup again to update both binaries.
+The portable EXE has no registration controls and cannot act as the relay.
 
-Both native-host registry views are backed up before modification. Restoration
-compares the currently installed value, restores its exact original type/data or
-removes only this app's default value, and leaves external replacements alone.
-Per-browser manifests restrict access to the existing official extension ID list.
-Register again after moving or replacing the desktop EXE. If Windows locks the
-running host during an update, close the browser and repeat registration.
+Setup saves existing values in both registry views before changing them.
+The uninstaller restores the previous value or removes the app's value when
+there was no previous host. Updates and removal leave subsequent external
+replacements alone. Helium has no separate Windows registry target.
 
 The named pipe has an explicit owner/SYSTEM DACL, rejects remote clients and
 uses first-instance protection. OS-reported peer PIDs, user SIDs and executable
-paths are checked in both directions; the host and desktop executable contents
-must match. The native host verifies the signed browser executable and its signed
+paths are checked in both directions. The desktop embeds the relay digest.
+Setup records the desktop digest for the relay. The native host verifies the signed browser executable and its signed
 original filename. It accepts only a direct browser parent or one Windows system
 command-shell intermediary and checks creation times to reject reused parent PIDs.
 The shell is pinned to the OS-protected system directory returned by Windows;
@@ -208,7 +210,7 @@ Hello. It neither enables OpenSSH services nor overrides enterprise browser poli
 Unsigned browser builds or policies blocking user-level native hosts can prevent
 registration/connection.
 
-The Windows production EXE supports `--check-windows-browser` for synthetic checks
+The setup component `bitwarden-browser-setup.exe` supports `--check-windows-browser` for synthetic checks
 of registry backup/restore, origin parsing, private-pipe framing/peer identities,
 Edge signatures, renamed executable rejection and unrecognized host callers. It
 opens no vault profile. The optional explicit `--browser-fixture <directory>` check

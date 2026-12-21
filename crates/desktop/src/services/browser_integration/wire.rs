@@ -102,3 +102,20 @@ pub fn browser_process(pid: u32) -> Option<BrowserProcess> {
 pub fn browser_process(pid: u32) -> Option<BrowserProcess> {
     super::windows::browser_process(pid).map(|(_, browser)| browser)
 }
+
+#[cfg(unix)]
+pub fn socket_path(data: &std::path::Path) -> std::path::PathBuf {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::PathBuf;
+    let hash = Sha256::digest(data.as_os_str().as_bytes());
+    let suffix: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
+    let directory = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(|path| PathBuf::from(path).join("bitwarden-desktop-next"))
+        .unwrap_or_else(|| {
+            std::env::temp_dir().join(format!("bitwarden-desktop-next-{}", unsafe {
+                libc::geteuid()
+            }))
+        });
+    directory.join(format!("browser-{suffix}.sock"))
+}
