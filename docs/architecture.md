@@ -1,7 +1,7 @@
 # Native desktop architecture
 
-The production application uses egui/eframe 0.37 with OpenGL. Iced was replaced
-on the `egui-migration` branch; its checkpoint is `0945673`.
+The production application on `main` uses egui/eframe 0.37 with OpenGL.
+Commit `0945673` preserves the previous Iced implementation.
 
 ## Layers
 

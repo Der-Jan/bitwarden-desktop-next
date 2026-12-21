@@ -1,6 +1,7 @@
 # Complete egui migration
 
-Status: frontend replacement implemented on `egui-migration`; Linux acceptance checks passed. Iced checkpoint: `0945673`.
+The egui frontend is on `main` and passed the Linux acceptance checks.
+Commit `0945673` preserves the Iced checkpoint.
 Interaction-demo checkpoint: `4316be8`.
 
 ## Completion criteria

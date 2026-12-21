@@ -1,7 +1,7 @@
 name: Desktop packages
 on:
   push:
-    branches: [egui-migration]
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
