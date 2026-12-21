@@ -227,7 +227,9 @@ impl Application {
                             });
                         });
                         ui.horizontal_wrapped(|ui| {
-                            edit = ui.add_enabled(detail.deleted_date.is_none() && detail.edit && detail.view_password && self.core.active.is_some_and(|uid|self.core.manager.policy_rules_for(&uid).allows_write(detail.r#type,detail.organization_id)), egui::Button::new(super::labels::text("Edit"))).clicked();
+                            let can_edit = detail.deleted_date.is_none() && detail.edit && detail.view_password
+                                && self.core.active.is_some_and(|uid| self.core.manager.policy_rules_for(&uid).allows_write(detail.r#type, detail.organization_id));
+                            edit = icon_button(ui, can_edit, crate::assets::EDIT_ITEM, super::labels::text("Edit"));
                             let change_ready = !local_edit && !self.core.active.is_some_and(|uid|self.core.sync.get(&uid).is_some_and(|s|s.busy) || self.core.manager.has_archive_intent(&uid));
                             if detail.deleted_date.is_some() {
                                 let can_restore = change_ready && detail.edit

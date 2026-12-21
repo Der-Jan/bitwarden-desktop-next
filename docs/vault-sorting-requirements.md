@@ -1,6 +1,6 @@
 # Native vault sorting requirements from iOS
 
-Status: locale-aware column and picker sorting implemented, 2026-11-13.
+Status: locale-aware header sorting implemented, 2026-12-21.
 Cross-platform acceptance remains open. Sorting must not
 change the [mTLS credential destination rules](mtls-requirements.md).
 
@@ -19,14 +19,14 @@ and [AppSettingsStore](https://github.com/Der-Jan/bitwarden-ios/blob/3e5e9e6afb7
 
 ## Implemented desktop columns
 
-The Name, Last changed and Base URL headers select sorting and toggle ascending /
+The Name, Username, Last changed and URL headers select sorting and toggle ascending /
 descending on another click. A newly selected date column starts newest first; the
 others start ascending. The active column shows its direction. The application saves
 column and direction in `settings.json` and restores them after restart. Unknown enum
 values fall back to Name / ascending without discarding other preferences.
 
-The **Sort by** picker offers Name, Username, Last changed, displayed Base URL,
-raw URL and registrable Base domain. ICU uses the selected application language,
+The URL header menu offers displayed Base URL, full saved URL and registrable
+base domain. The active URL mode and direction appear in the header. ICU uses the selected application language,
 case-insensitive comparisons and numeric runs, without installed OS locale data.
 Changing language re-sorts immediately. Raw URL uses the first nonempty saved URI
 in full; Base domain independently derives its registrable domain using the public

@@ -359,39 +359,6 @@ impl Application {
                 });
             });
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(crate::fl!("vault-sort-by"));
-            let mut column = self.core.settings.vault_sort.column;
-            egui::ComboBox::from_id_salt("vault-sort-column")
-                .selected_text(column.label())
-                .show_ui(ui, |ui| {
-                    for choice in SortColumn::ALL {
-                        ui.selectable_value(&mut column, choice, choice.label());
-                    }
-                });
-            if column != self.core.settings.vault_sort.column {
-                self.core.sort_by(column);
-            }
-            let ascending = self.core.settings.vault_sort.direction == SortDirection::Ascending;
-            if ui
-                .add(
-                    egui::Button::image(symbol(if ascending {
-                        crate::assets::SORT_ASCENDING
-                    } else {
-                        crate::assets::SORT_DESCENDING
-                    }))
-                    .image_tint_follows_text_color(true),
-                )
-                .on_hover_text(if ascending {
-                    crate::fl!("vault-sort-ascending")
-                } else {
-                    crate::fl!("vault-sort-descending")
-                })
-                .clicked()
-            {
-                self.core.sort_by(self.core.settings.vault_sort.column);
-            }
-        });
         ui.horizontal(|ui| {
             let mut query = self.core.query.clone();
             let response = ui.add_sized(
@@ -685,25 +652,56 @@ impl Application {
                 }
                 let output = table
                     .header(28., |mut header| {
-                        for (label, column) in [
-                            ("Name", SortColumn::Name),
-                            ("Username", SortColumn::Username),
-                            ("Last changed", SortColumn::LastChanged),
-                            ("Base URL", SortColumn::BaseUrl),
+                        let url_column = if SortColumn::URL_MODES.contains(&sorting.column) {
+                            sorting.column
+                        } else {
+                            SortColumn::BaseUrl
+                        };
+                        for column in [
+                            SortColumn::Name,
+                            SortColumn::Username,
+                            SortColumn::LastChanged,
+                            url_column,
                         ] {
                             header.col(|ui| {
+                                if column == url_column {
+                                    let hint = crate::fl!("vault-sort-by");
+                                    ui.menu_image_button(
+                                        symbol(crate::assets::CHEVRON_DOWN)
+                                            .tint(ui.visuals().text_color())
+                                            .alt_text(hint.clone()),
+                                        |ui| {
+                                            for mode in SortColumn::URL_MODES {
+                                                if ui
+                                                    .selectable_label(
+                                                        sorting.column == mode,
+                                                        mode.label(),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    sort = Some(mode);
+                                                    ui.close();
+                                                }
+                                            }
+                                        },
+                                    )
+                                    .response
+                                    .on_hover_text(hint);
+                                }
                                 let image = (sorting.column == column).then(|| {
-                                    symbol(if sorting.direction == SortDirection::Ascending {
-                                        crate::assets::SORT_ASCENDING
+                                    if sorting.direction == SortDirection::Ascending {
+                                        symbol(crate::assets::SORT_ASCENDING)
+                                            .alt_text(crate::fl!("vault-sort-ascending"))
                                     } else {
-                                        crate::assets::SORT_DESCENDING
-                                    })
+                                        symbol(crate::assets::SORT_DESCENDING)
+                                            .alt_text(crate::fl!("vault-sort-descending"))
+                                    }
                                 });
                                 if ui
                                     .add(
                                         egui::Button::opt_image_and_text(
                                             image,
-                                            Some(super::labels::text(label).into()),
+                                            Some(column.label().into()),
                                         )
                                         .image_tint_follows_text_color(true)
                                         .frame(false),

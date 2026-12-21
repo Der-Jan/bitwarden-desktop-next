@@ -61,6 +61,10 @@ pub const SIDEBAR_COLLAPSE: (&str, &[u8]) = (
     "bytes://ui-sidebar-collapse.svg",
     br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="m11 5-7 7 7 7 M20 5l-7 7 7 7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
 );
+pub const EDIT_ITEM: (&str, &[u8]) = (
+    "bytes://ui-edit_item.svg",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M3 21l1-5L16 4q2-2 4 0t0 4L8 20l-5 1ZM14 6l4 4" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+);
 pub const MOVE_TO_TRASH: (&str, &[u8]) = (
     "bytes://ui-move_to_trash.svg",
     br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13M10 10v7m4-7v7" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,

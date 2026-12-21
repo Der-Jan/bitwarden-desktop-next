@@ -30,14 +30,7 @@ pub struct VaultSort {
     pub direction: SortDirection,
 }
 impl SortColumn {
-    pub const ALL: [Self; 6] = [
-        Self::Name,
-        Self::Username,
-        Self::LastChanged,
-        Self::BaseUrl,
-        Self::RawUrl,
-        Self::BaseDomain,
-    ];
+    pub const URL_MODES: [Self; 3] = [Self::BaseUrl, Self::RawUrl, Self::BaseDomain];
     pub fn label(self) -> String {
         match self {
             Self::Name => crate::fl!("vault-column-name"),
