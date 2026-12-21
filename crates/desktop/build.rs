@@ -19,8 +19,7 @@ fn embed_windows_resources() {
     let out_dir = std::env::var_os("OUT_DIR").expect("OUT_DIR set");
     let assets = Path::new(&manifest_dir).join("../../assets");
     let icon = assets.join("icon.ico");
-    let script = Path::new(&out_dir).join("app-resources.rc");
-    let resource = Path::new(&out_dir).join("app-resources.res");
+
     println!("cargo:rerun-if-changed={}", icon.display());
     println!("cargo:rerun-if-env-changed=RC");
 
@@ -37,8 +36,14 @@ fn embed_windows_resources() {
             .expect("Windows version components must fit in 16 bits")
     });
     let [major, minor, patch] = numeric;
-    let resources = format!(
-        r#"
+    for (binary, description) in [
+        ("bitwarden-desktop-next", "Bitwarden Desktop Next"),
+        ("bitwarden-browser-proxy", "Bitwarden Browser Proxy"),
+    ] {
+        let script = Path::new(&out_dir).join(format!("{binary}.rc"));
+        let resource = Path::new(&out_dir).join(format!("{binary}.res"));
+        let resources = format!(
+            r#"
 1 ICON "icon.ico"
 1 VERSIONINFO
 FILEVERSION {major},{minor},{patch},0
@@ -50,10 +55,10 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "FileDescription", "Bitwarden Desktop Next"
+            VALUE "FileDescription", "{description}"
             VALUE "FileVersion", "{version}"
-            VALUE "InternalName", "bitwarden-desktop-next"
-            VALUE "OriginalFilename", "bitwarden-desktop-next.exe"
+            VALUE "InternalName", "{binary}"
+            VALUE "OriginalFilename", "{binary}.exe"
             VALUE "ProductName", "Bitwarden Desktop Next"
             VALUE "ProductVersion", "{version}"
         END
@@ -64,22 +69,20 @@ BEGIN
     END
 END
 "#
-    );
-    std::fs::write(&script, resources).expect("write Windows resource script");
-    let compiler = std::env::var_os("RC").unwrap_or_else(|| "rc.exe".into());
-    let status = std::process::Command::new(compiler)
-        .current_dir(assets)
-        .arg("/nologo")
-        .arg("/fo")
-        .arg(&resource)
-        .arg(&script)
-        .status()
-        .expect("run the Windows SDK resource compiler (rc.exe)");
-    assert!(status.success(), "compile Windows app resources: {status}");
-    println!(
-        "cargo:rustc-link-arg-bin=bitwarden-desktop-next={}",
-        resource.display()
-    );
+        );
+        std::fs::write(&script, resources).expect("write Windows resource script");
+        let compiler = std::env::var_os("RC").unwrap_or_else(|| "rc.exe".into());
+        let status = std::process::Command::new(compiler)
+            .current_dir(&assets)
+            .arg("/nologo")
+            .arg("/fo")
+            .arg(&resource)
+            .arg(&script)
+            .status()
+            .expect("run the Windows SDK resource compiler (rc.exe)");
+        assert!(status.success(), "compile Windows app resources: {status}");
+        println!("cargo:rustc-link-arg-bin={binary}={}", resource.display());
+    }
 }
 
 /// Read the resolved git revision of `bitwarden-core` out of the workspace

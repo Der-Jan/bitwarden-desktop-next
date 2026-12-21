@@ -38,25 +38,6 @@ fn main() -> eframe::Result {
         println!("SSH import check: {}", if ok { "passed" } else { "FAILED" });
         std::process::exit(if ok { 0 } else { 1 });
     }
-    #[cfg(windows)]
-    if std::env::current_exe().ok().is_some_and(|path| {
-        path.file_name()
-            .is_some_and(|name| name == "bitwarden-browser-proxy.exe")
-    }) {
-        let result = services::browser_integration::host::run();
-        if let Err(error) = &result {
-            eprintln!("Native browser connection unavailable: {error}");
-        }
-        std::process::exit(if result.is_ok() { 0 } else { 1 });
-    }
-    #[cfg(windows)]
-    if std::env::args_os().any(|arg| arg == "--check-windows-browser") {
-        let result = services::browser_integration::check_windows();
-        if let Err(error) = &result {
-            eprintln!("Windows browser check failed: {error}");
-        }
-        std::process::exit(if result.is_ok() { 0 } else { 1 });
-    }
     init_tracing();
     services::i18n::init();
     if let Err(error) = paths::initialize() {

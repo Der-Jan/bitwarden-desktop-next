@@ -42,3 +42,5 @@ mod windows_public_suffix;
 use psl::domain_str as registrable_domain;
 #[cfg(windows)]
 use windows_public_suffix::domain_str as registrable_domain;
+
+pub(crate) mod private_files;

@@ -1,6 +1,6 @@
 //! Explicit, reversible per-user Native Messaging registration in both views.
-use super::{host::Config, registration::Browser, wire};
-use crate::services::accounts::storage::{atomic_write, read_bounded};
+use super::private_files::{atomic_write, read_bounded};
+use super::{browsers::Browser, host::Config, wire};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -147,13 +147,32 @@ fn save(root: &Path, records: &Records) -> Result<(), String> {
 pub(super) fn helper(root: &Path) -> PathBuf {
     root.join("bitwarden-browser-proxy.exe")
 }
-pub(super) fn install(browser: Browser, pipe: &Path) -> Result<String, String> {
-    let app = std::env::current_exe()
-        .and_then(|path| path.canonicalize())
-        .map_err(|_| "Cannot locate the desktop executable")?;
-    let root = crate::paths::data_dir().join("browser-host");
-    install_at(browser, pipe, &root, app)
+pub(super) fn setup(install: bool) -> Result<(), String> {
+    let data = dirs::data_local_dir()
+        .ok_or("Missing local app data")?
+        .join("bitwarden-desktop-next");
+    let root = data.join("browser-host");
+    if !install {
+        restore_at(&root)?;
+        return Ok(());
+    }
+    let app = super::windows::installed_app()
+        .ok_or("Unknown app location")?
+        .canonicalize()
+        .map_err(|_| "Desktop application is missing")?;
+    let pipe = super::windows::pipe_path(&data);
+    // Browser vendors read these per-user keys even when installed later.
+    for browser in [
+        Browser::Chrome,
+        Browser::Chromium,
+        Browser::Edge,
+        Browser::Firefox,
+    ] {
+        install_at(browser, &pipe, &root, app.clone())?;
+    }
+    Ok(())
 }
+
 pub(super) fn install_at(
     browser: Browser,
     pipe: &Path,
@@ -169,14 +188,12 @@ pub(super) fn install_at(
             return Err("Windows registration for Helium is not supported yet".into());
         }
     };
-    let binary = std::fs::read(&app).map_err(|_| "Cannot read the desktop executable")?;
-    let target = helper(&root);
-    if std::fs::read(&target).ok().as_deref() != Some(binary.as_slice()) {
-        atomic_write(&root, "bitwarden-browser-proxy.exe", &binary).map_err(
-            |_| "Cannot update browser helper. Close the browser and retry registration.",
-        )?;
+    let target = helper(root);
+    if !target.is_file() {
+        return Err("Missing installed browser helper".into());
     }
     let config = Config {
+        app_sha256: super::host::digest(&app).map_err(|_| "Cannot read desktop executable")?,
         app,
         pipe: pipe.into(),
     };
@@ -229,7 +246,11 @@ fn install_registry(root: &Path, key: &str, installed: &Value) -> Result<(), Str
     for view in [KEY_WOW64_32KEY, KEY_WOW64_64KEY] {
         let id = format!("{view}:{key}");
         let current = read(key, view)?;
-        if current.as_ref() != Some(installed) || !records.contains_key(&id) {
+        if records.contains_key(&id) {
+            // A different provider may have taken over since installation.
+            continue;
+        }
+        if current.as_ref() != Some(installed) {
             records.insert(
                 id,
                 Previous {
@@ -246,12 +267,11 @@ fn install_registry(root: &Path, key: &str, installed: &Value) -> Result<(), Str
     }
     Ok(())
 }
-pub(super) fn restore() -> Result<String, String> {
-    let root = crate::paths::data_dir().join("browser-host");
-    restore_at(&root)
-}
 pub(super) fn restore_at(root: &Path) -> Result<String, String> {
     let mut records = load(root)?;
+    if records.is_empty() {
+        return Ok("No browser connections to restore".into());
+    }
     let mut restored = Vec::new();
     for (id, previous) in &records {
         if read(&previous.key, previous.view)?.as_ref() != Some(&previous.installed) {
@@ -260,9 +280,7 @@ pub(super) fn restore_at(root: &Path) -> Result<String, String> {
         write(&previous.key, previous.view, previous.previous.as_ref())?;
         restored.push(id.clone());
     }
-    for id in &restored {
-        records.remove(id);
-    }
+    records.clear();
     save(root, &records)?;
     Ok(format!(
         "Previous browser connections restored ({} registry views)",
@@ -312,6 +330,7 @@ pub(super) fn check(root: &Path) -> Result<(), String> {
         for view in [KEY_WOW64_32KEY, KEY_WOW64_64KEY] {
             write(&key, view, Some(&changed))?;
         }
+        install_registry(root, &key, &ours)?;
         restore_at(root)?;
         for view in [KEY_WOW64_32KEY, KEY_WOW64_64KEY] {
             if read(&key, view)?.as_ref() != Some(&changed) {

@@ -7,6 +7,12 @@ default-run = "bitwarden-desktop-next"
 
 [features]
 default = []
+windows-setup = []
+
+[[bin]]
+name = "bitwarden-browser-setup"
+path = "src/bin/bitwarden-browser-setup.rs"
+required-features = ["windows-setup"]
 
 [dependencies]
 icu_collator = "=2.4.0"
@@ -111,6 +117,7 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+sha2 = "0.10"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 windows = { version = "=0.62.2", features = ["Security_Credentials_UI", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_WinRT", "Win32_UI_Shell"] }
 windows-future = "=0.3.2"

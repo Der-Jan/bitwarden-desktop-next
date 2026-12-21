@@ -69,7 +69,8 @@ pub(super) fn sid(process: HANDLE) -> io::Result<String> {
     }
 }
 pub(super) fn pipe_path(root: &Path) -> PathBuf {
-    let hash = openssl::sha::sha256(root.as_os_str().as_encoded_bytes());
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(root.as_os_str().as_encoded_bytes());
     let suffix: String = hash[..16].iter().map(|b| format!("{b:02x}")).collect();
     let user = sid(unsafe { GetCurrentProcess() }).unwrap_or_else(|_| "unavailable".into());
     PathBuf::from(format!(
@@ -346,4 +347,48 @@ pub(super) fn browser_stdio(pid: u32) -> bool {
             let mut owner = 0;
             unsafe { GetNamedPipeServerProcessId(handle, &mut owner) != 0 && owner == pid }
         })
+}
+
+pub(super) fn installed_app() -> Option<PathBuf> {
+    Some(dirs::data_local_dir()?.join("Programs/Bitwarden Desktop Next/bitwarden-desktop-next.exe"))
+}
+
+pub(super) fn installed_helper() -> Option<PathBuf> {
+    static INSTALLED: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    INSTALLED
+        .get_or_init(|| {
+            let hash = option_env!("BW_PROXY_SHA256")?;
+            if std::env::current_exe().ok()?.canonicalize().ok()?
+                != installed_app()?.canonicalize().ok()?
+            {
+                return None;
+            }
+            let proxy = dirs::data_local_dir()?
+                .join("bitwarden-desktop-next/browser-host/bitwarden-browser-proxy.exe");
+            (helper_hash(&proxy)? == hash).then_some(proxy)
+        })
+        .clone()
+}
+
+pub(super) fn helper_hash(path: &Path) -> Option<String> {
+    use sha2::Digest;
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut hash = sha2::Sha256::new();
+    io::copy(&mut std::fs::File::open(path).ok()?, &mut hash).ok()?;
+    Some(format!("{:x}", hash.finalize()))
+}
+
+pub(super) fn verify_helper(
+    pid: u32,
+    helper: Process,
+    expected: &Path,
+    hash: &str,
+) -> Option<(Process, Process, super::wire::BrowserProcess)> {
+    if helper.path != expected.canonicalize().ok()? || helper_hash(&helper.path)? != hash {
+        return None;
+    }
+    let (parent, browser) = browser_process(pid)?;
+    Some((helper, parent, browser))
 }

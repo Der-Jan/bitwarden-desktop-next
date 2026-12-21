@@ -1,27 +1,21 @@
 //! Opt-in browser bridge. Native peers are process-checked and each key release
 //! requires a current, account-bound approval or saved pairing. No OS biometrics here.
-#[cfg(windows)]
-pub mod host;
+mod browsers;
 #[cfg(windows)]
 mod installed;
 mod legacy;
+#[cfg(not(windows))]
 mod registration;
 mod sdk_ipc;
 mod server;
 mod trust;
 #[cfg(windows)]
 mod windows;
-#[cfg(windows)]
-mod windows_check;
-#[cfg(windows)]
-mod windows_registration;
-#[cfg(windows)]
-pub(crate) fn check_windows() -> Result<(), Box<dyn std::error::Error>> {
-    windows_check::run()
-}
 pub mod wire;
 use crate::services::sdk::BrowserSession;
-pub use registration::{Browser, install as register, restore as restore_registration};
+pub use browsers::Browser;
+#[cfg(not(windows))]
+pub use registration::{install as register, restore as restore_registration};
 use std::{
     path::PathBuf,
     sync::{
@@ -154,7 +148,18 @@ impl BrowserRuntime {
             .map_err(|_| "Could not revoke browser approvals")?
         }
     }
+    pub fn available(&self) -> bool {
+        #[cfg(windows)]
+        {
+            windows::installed_helper().is_some()
+        }
+        #[cfg(not(windows))]
+        {
+            cfg!(target_os = "linux")
+        }
+    }
     pub fn configure(&mut self, enabled: bool) {
+        let enabled = enabled && self.available();
         let mut state = self.shared.state.lock().unwrap();
         if state.enabled != enabled {
             state.enabled = enabled;

@@ -209,6 +209,7 @@ impl Core {
             approval.respond(decision);
         }
     }
+    #[cfg(not(windows))]
     pub fn register_browser(&mut self, browser: services::browser_integration::Browser) {
         if self.browser_registration_busy || !self.settings.browser_integration {
             return;
@@ -229,6 +230,7 @@ impl Core {
             },
         );
     }
+    #[cfg(not(windows))]
     pub fn restore_browser_registration(&mut self) {
         if self.browser_registration_busy {
             return;

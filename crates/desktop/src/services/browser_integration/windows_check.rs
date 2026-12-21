@@ -91,8 +91,15 @@ fn check(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
     }
     println!("Authenticode/original-file checks accepted Edge and rejected a renamed non-browser");
     let helper = root.join("bitwarden-browser-proxy.exe");
-    std::fs::copy(&app, &helper)?;
+    let proxy = app.with_file_name("bitwarden-browser-proxy.exe");
+    std::fs::copy(&proxy, &helper)?;
+    if std::fs::metadata(&helper)?.len()
+        >= std::fs::metadata(&app.with_file_name("bitwarden-desktop-next.exe"))?.len()
+    {
+        return Err("Browser helper is not a standalone relay".into());
+    }
     let config = host::Config {
+        app_sha256: host::digest(&app)?,
         app,
         pipe: windows::pipe_path(&root.join("rejection")),
     };
@@ -145,7 +152,7 @@ fn check_edge(root: &Path, extension: &Path) -> Result<(), Box<dyn std::error::E
     let result = runtime.block_on(async {
         let security = windows::Security::new()?;
         let mut listener = security.server(&pipe, true)?;
-        windows_registration::install_at(super::registration::Browser::Edge, &pipe, root, app)?;
+        windows_registration::install_at(super::browsers::Browser::Edge, &pipe, root, app)?;
         let profile = root.join("edge-profile");
         let errors = std::fs::File::create(root.join("edge.log"))?;
         let child = std::process::Command::new(edge)
@@ -181,10 +188,14 @@ fn check_edge(root: &Path, extension: &Path) -> Result<(), Box<dyn std::error::E
         let _browser = Browser(child);
         tokio::time::timeout(std::time::Duration::from_secs(45), listener.connect()).await??;
         let (pid, helper) = windows::pipe_peer(listener.as_raw_handle(), true)?;
-        let (_helper, _parent, browser) = super::server::verify_windows_peer(
+        let (_helper, _parent, browser) = windows::verify_helper(
             pid,
             helper,
             &root.join("bitwarden-browser-proxy.exe"),
+            &windows::helper_hash(
+                &std::env::current_exe()?.with_file_name("bitwarden-browser-proxy.exe"),
+            )
+            .ok_or("Missing relay")?,
         )
         .ok_or("Native host caller verification failed")?;
         if browser.label != "Microsoft Edge" {

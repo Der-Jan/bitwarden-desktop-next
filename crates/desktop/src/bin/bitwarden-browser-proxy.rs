@@ -1,6 +1,25 @@
 //! Browser-launched, bounded stdin/stdout ↔ local-socket relay.
 //! Never starts a GUI, logs messages, or handles plaintext vault keys.
-#[cfg(target_os = "linux")]
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+#[cfg(windows)]
+#[path = "../services/browser_integration/host.rs"]
+mod host;
+#[cfg(windows)]
+#[path = "../services/private_files.rs"]
+mod private_files;
+#[cfg(windows)]
+#[path = "../services/browser_integration/windows.rs"]
+mod windows;
+
+#[cfg(windows)]
+fn main() {
+    if host::run().is_err() {
+        std::process::exit(1);
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 #[path = "../services/browser_integration/wire.rs"]
 mod wire;
 #[cfg(target_os = "linux")]
@@ -10,7 +29,7 @@ fn main() {
         std::process::exit(1);
     }
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn main() {
     eprintln!("Native browser registration currently supports Linux");
 }

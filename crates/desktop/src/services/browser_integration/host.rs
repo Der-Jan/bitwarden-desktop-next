@@ -1,4 +1,4 @@
-//! Windows native host. Invoked before logging, GUI or profile initialization.
+//! Windows native host and its per-user desktop binding.
 use super::{windows, wire};
 use std::{io, os::windows::io::AsRawHandle, path::PathBuf};
 use tokio::net::windows::named_pipe::ClientOptions;
@@ -8,14 +8,19 @@ use tokio::net::windows::named_pipe::ClientOptions;
 pub(super) struct Config {
     pub app: PathBuf,
     pub pipe: PathBuf,
+    pub app_sha256: [u8; 32],
+}
+
+pub(super) fn digest(path: &std::path::Path) -> io::Result<[u8; 32]> {
+    use sha2::Digest;
+    let mut hash = sha2::Sha256::new();
+    io::copy(&mut std::fs::File::open(path)?, &mut hash)?;
+    Ok(hash.finalize().into())
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let current = std::env::current_exe()?.canonicalize()?;
-    let bytes = crate::services::accounts::storage::read_bounded(
-        &current.with_extension("json"),
-        64 * 1024,
-    )?;
+    let bytes = super::private_files::read_bounded(&current.with_extension("json"), 65536)?;
     let config: Config = serde_json::from_slice(&bytes)?;
     let expected = config.app.canonicalize()?;
     if !config
@@ -44,10 +49,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             .security_qos_flags(0x0001_0000)
             .open(&config.pipe)?;
         let (_, desktop) = windows::pipe_peer(conn.as_raw_handle(), false)?;
-        if desktop.path != expected
-            || openssl::sha::sha256(&std::fs::read(&desktop.path)?)
-                != openssl::sha::sha256(&std::fs::read(&current)?)
-        {
+        if desktop.path != expected || digest(&desktop.path)? != config.app_sha256 {
             return Err("Unrecognized desktop application".into());
         }
         wire::write_frame(

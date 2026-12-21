@@ -28,9 +28,9 @@ pub(super) async fn run(shared: Arc<Shared>, path: PathBuf) {
                             let shared = shared.clone();
                             peers.spawn(async move {
                                 let _slot = slot;
-                                let expected = crate::paths::data_dir().join("browser-host/bitwarden-browser-proxy.exe");
+                                let Some(expected) = windows::installed_helper() else { return; };
                                 let Ok(Some((helper, parent, browser))) = tokio::task::spawn_blocking(move || {
-                                    verify_windows_peer(pid, helper, &expected)
+                                    windows::verify_helper(pid, helper, &expected, option_env!("BW_PROXY_SHA256")?)
                                 }).await else { return; };
                                 // Keep authenticated process handles alive throughout this connection.
                                 let _helper = helper;
@@ -315,23 +315,4 @@ mod tests {
         assert_eq!(std::fs::read(file).unwrap(), b"keep");
         std::fs::remove_dir_all(root).unwrap();
     }
-}
-
-#[cfg(windows)]
-pub(super) fn verify_windows_peer(
-    pid: u32,
-    helper: windows::Process,
-    expected: &std::path::Path,
-) -> Option<(windows::Process, windows::Process, wire::BrowserProcess)> {
-    if helper.path != expected.canonicalize().ok()? {
-        return None;
-    }
-    let app = std::env::current_exe().ok()?;
-    if openssl::sha::sha256(&std::fs::read(&helper.path).ok()?)
-        != openssl::sha::sha256(&std::fs::read(app).ok()?)
-    {
-        return None;
-    }
-    let (parent, browser) = windows::browser_process(pid)?;
-    Some((helper, parent, browser))
 }

@@ -379,10 +379,21 @@ impl Application {
                             }
                             SettingsTab::Integrations => {
                                 ui.heading(super::labels::text("Browser integration"));
-                                changed |= ui.checkbox(&mut app.core.settings.browser_integration, "Allow browser unlock from this desktop app").changed();
+                                let available = app.core.browser.available();
+                                let mut enabled = available && app.core.settings.browser_integration;
+                                if ui.add_enabled(available, egui::Checkbox::new(&mut enabled, "Allow browser unlock from this desktop app")).changed() {
+                                    app.core.settings.browser_integration = enabled;
+                                    changed = true;
+                                }
+                                #[cfg(windows)]
+                                if !available {
+                                    ui.weak("Browser unlock requires the Windows installer with browser integration selected.");
+                                }
                                 ui.weak("An unlocked desktop vault is required. Pair a browser once to allow future unlocks.");
                                 if !cfg!(any(target_os="linux", windows)) { ui.weak("Browser unlock is not yet available on this platform."); }
                                 ui.label(app.core.browser.status());
+                                #[cfg(not(windows))]
+                                {
                                 if app.installed_browsers.is_empty() { ui.weak("No supported browser detected on this computer."); }
                                 egui::ComboBox::from_id_salt("browser-registration")
                                     .selected_text(if app.installed_browsers.is_empty() { "No browser installed" } else { app.browser_choice.label() }).show_ui(ui, |ui| {
@@ -396,11 +407,11 @@ impl Application {
                                         && let Some(browser) = app.installed_browsers.first() { app.browser_choice = *browser; }
                                 }
                                 ui.add_enabled_ui(!app.core.browser_registration_busy, |ui| {
-                                    if ui.add_enabled(cfg!(any(target_os="linux", windows)) && !(cfg!(windows) && app.browser_choice == services::browser_integration::Browser::Helium) && !app.installed_browsers.is_empty() && app.core.settings.browser_integration, egui::Button::new("Register selected browser")).clicked() { app.core.register_browser(app.browser_choice); }
-                                    if cfg!(windows) && app.browser_choice == services::browser_integration::Browser::Helium {
-                                        ui.weak("Helium is detected, but browser unlock registration is not yet supported for Helium on Windows.");
-                                    }
+                                    if ui.add_enabled(available && !app.installed_browsers.is_empty() && app.core.settings.browser_integration, egui::Button::new("Register selected browser")).clicked() { app.core.register_browser(app.browser_choice); }
                                     if ui.button("Undo browser connection setup").on_hover_text("Restores the previous browser connection, or removes this app’s registration if there was none.").clicked() { app.core.restore_browser_registration(); }
+                                });
+                                }
+                                ui.add_enabled_ui(!app.core.browser_registration_busy, |ui| {
                                     let count = app.core.browser.permanent_approvals();
                                     if ui.add_enabled(count > 0, egui::Button::new(format!("Forget saved approvals ({count})"))).clicked() { app.core.revoke_browser_approvals(); }
                                 });
