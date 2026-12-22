@@ -1096,7 +1096,7 @@ dependencies = [
 
 [[package]]
 name = "bitwarden-desktop-next"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "arboard",
  "async-trait",
