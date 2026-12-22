@@ -55,7 +55,7 @@ Section "Bitwarden Desktop Next" SecApp
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 
-Section "Browser integration (Chrome, Chromium, Edge, Firefox, Helium)" SecBrowser
+Section "Browser integration (Chromium-based browsers and Firefox)" SecBrowser
   SetOutPath "$INSTDIR"
   File "${STAGE}\${PROXY}"
   WriteRegDWORD HKCU "${UNINSTALL}" "BrowserIntegration" 1

@@ -188,13 +188,17 @@ The portable EXE has no registration controls and cannot act as the relay.
 Setup saves existing values in both registry views before changing them.
 The uninstaller restores the previous value or removes the app's value when
 there was no previous host. Updates and removal leave subsequent external
-replacements alone. Helium can use the Chromium registration when its executable passes the same signature checks.
+replacements alone. Helium uses the Chromium registration. Other Chromium derivatives can use
+the same manifest if they support the registered host paths and extension IDs.
 
 The named pipe has an explicit owner/SYSTEM DACL, rejects remote clients and
 uses first-instance protection. OS-reported peer PIDs, user SIDs and executable
 paths are checked in both directions. The desktop embeds the relay digest.
 Setup records the desktop digest for the relay. The native host verifies the signed browser executable and its signed
-original filename. It accepts only a direct browser parent or one Windows system
+original filename. Every browser EXE must match its signed `OriginalFilename`
+(case insensitive). Additional Chromium executables can be recognized by
+the signed `InternalName` value `chrome_exe`. A signature and filename match
+alone would also admit unrelated programs. The host accepts only a direct browser parent or one Windows system
 command-shell intermediary and checks creation times to reject reused parent PIDs.
 The shell is pinned to the OS-protected system directory returned by Windows;
 copied shells are rejected.

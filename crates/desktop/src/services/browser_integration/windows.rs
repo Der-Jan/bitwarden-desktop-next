@@ -204,7 +204,11 @@ fn parent_pid(pid: u32) -> Option<u32> {
         None
     }
 }
-fn signed_original_name(path: &Path) -> Option<String> {
+pub(super) fn browser_image(path: &Path) -> Option<String> {
+    let filename = path.file_name()?.to_str()?.to_ascii_lowercase();
+    if !filename.ends_with(".exe") {
+        return None;
+    }
     unsafe {
         let path = wide(path.as_os_str());
         let mut file: WINTRUST_FILE_INFO = std::mem::zeroed();
@@ -251,22 +255,40 @@ fn signed_original_name(path: &Path) -> Option<String> {
         }
         let language = std::ptr::read_unaligned(value.cast::<u16>());
         let page = std::ptr::read_unaligned(value.cast::<u16>().add(1));
-        let query = wide(std::ffi::OsStr::new(&format!(
-            r"\StringFileInfo\{language:04x}{page:04x}\OriginalFilename"
-        )));
-        if VerQueryValueW(bytes.as_ptr().cast(), query.as_ptr(), &mut value, &mut len) == 0
-            || len == 0
-        {
+        let field = |key: &str| {
+            let query = wide(std::ffi::OsStr::new(&format!(
+                r"\StringFileInfo\{language:04x}{page:04x}\{key}"
+            )));
+            let mut value = std::ptr::null_mut();
+            let mut len = 0;
+            if VerQueryValueW(bytes.as_ptr().cast(), query.as_ptr(), &mut value, &mut len) == 0
+                || len == 0
+            {
+                return None;
+            }
+            let units = std::slice::from_raw_parts(value.cast::<u16>(), len as usize);
+            String::from_utf16(units.strip_suffix(&[0]).unwrap_or(units)).ok()
+        };
+        // Apply the same rule before identifying any browser family.
+        if !field("OriginalFilename")?.eq_ignore_ascii_case(&filename) {
             return None;
         }
-        Some(
-            String::from_utf16_lossy(std::slice::from_raw_parts(
-                value.cast::<u16>(),
-                len as usize,
-            ))
-            .trim_end_matches('\0')
-            .to_ascii_lowercase(),
-        )
+        match filename.as_str() {
+            "firefox.exe" => Some("Firefox".into()),
+            "msedge.exe" => Some("Microsoft Edge".into()),
+            // A matching filename alone would also admit signed non-browsers.
+            _ if matches!(
+                filename.as_str(),
+                "chrome.exe" | "chromium.exe" | "helium.exe"
+            ) || field("InternalName")?.eq_ignore_ascii_case("chrome_exe") =>
+            {
+                let product = field("ProductName")
+                    .filter(|s| !s.is_empty() && s.len() <= 80 && !s.contains(char::is_control))
+                    .unwrap_or(filename);
+                Some(format!("{product} (Chromium)"))
+            }
+            _ => None,
+        }
     }
 }
 pub(super) fn browser_process(pid: u32) -> Option<(Process, super::wire::BrowserProcess)> {
@@ -314,23 +336,6 @@ pub(super) fn system_shell(path: &Path) -> bool {
         .join("cmd.exe")
         .canonicalize();
     expected.is_ok_and(|expected| expected == path)
-}
-
-pub(super) fn browser_image(path: &Path) -> Option<String> {
-    let file = path.file_name()?.to_str()?.to_ascii_lowercase();
-    let label = match file.as_str() {
-        "msedge.exe" => "Microsoft Edge",
-        "chrome.exe" => "Chrome / Chromium",
-        "chromium.exe" => "Chrome / Chromium",
-        "firefox.exe" => "Firefox",
-        "helium.exe" => "Helium",
-        _ => return None,
-    };
-    let original = signed_original_name(path)?;
-    if original != file && !(file == "chromium.exe" && original == "chrome.exe") {
-        return None;
-    }
-    Some(label.into())
 }
 
 /// Anonymous stdio pipes are created by the browser before launching the host.

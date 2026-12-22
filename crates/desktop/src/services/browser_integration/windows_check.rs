@@ -82,14 +82,22 @@ fn check(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let system = std::path::PathBuf::from(
         std::env::var_os("SystemRoot").ok_or("Windows directory unavailable")?,
     );
-    std::fs::copy(
-        system.join("System32/WindowsPowerShell/v1.0/powershell.exe"),
-        &spoof,
-    )?;
+    let shell_exe = system.join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    if windows::browser_image(&shell_exe).is_some() {
+        return Err("Signed non-browser was accepted".into());
+    }
+    std::fs::copy(shell_exe, &spoof)?;
     if windows::browser_image(&spoof).is_some() {
         return Err("Renamed non-browser executable was accepted".into());
     }
-    println!("Authenticode/original-file checks accepted Edge and rejected a renamed non-browser");
+    let renamed = root.join("chromium.exe");
+    std::fs::copy(&edge, &renamed)?;
+    if windows::browser_image(&renamed).is_some() {
+        return Err("A renamed browser was accepted".into());
+    }
+    println!(
+        "Signature and name checks accepted Edge and rejected renamed or non-browser executables"
+    );
     let helper = root.join("bitwarden-browser-proxy.exe");
     let proxy = app.with_file_name("bitwarden-browser-proxy.exe");
     std::fs::copy(&proxy, &helper)?;
