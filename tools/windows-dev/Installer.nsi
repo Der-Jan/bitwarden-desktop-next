@@ -22,6 +22,9 @@ VIAddVersionKey "LegalCopyright" "Bitwarden Desktop Next contributors"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_LINK "Get the Bitwarden browser extension"
+!define MUI_FINISHPAGE_LINK_LOCATION "https://get.bitwarden.com/"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowFinishPage
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -66,6 +69,14 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} "Install for the current Windows user. Close Bitwarden before updating."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecBrowser} "Connect the Bitwarden extension for supported browsers. Replaces previous native host registrations until uninstall. Close your browsers before updating."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+Function ShowFinishPage
+  ${If} ${SectionIsSelected} ${SecBrowser}
+    ${NSD_SetText} $mui.FinishPage.Text "${APP} is installed.$\r$\n$\r$\nBrowser unlock requires the official Bitwarden extension in each browser you use. If you already have it, you're all set.$\r$\n$\r$\nThe link below opens in your default browser."
+  ${Else}
+    ShowWindow $mui.FinishPage.Link ${SW_HIDE}
+  ${EndIf}
+FunctionEnd
 
 Function .onInit
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${APP}"
