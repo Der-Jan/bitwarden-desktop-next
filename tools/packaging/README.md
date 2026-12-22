@@ -49,7 +49,9 @@ Secret Service sessions; GPG wallets need a graphical pinentry such as
 KWallet or log out/in after installing its QCA plugin. See the
 [real credential-store acceptance tests](../../docs/testing.md#real-credential-store-smoke-test). Tray
 support on GNOME needs an AppIndicator extension; the main window remains usable
-without it. No autostart entries or browser registrations are installed automatically.
+without it. The package installs system-wide [browser manifests](../../docs/browser-integration.md)
+for Chrome, Chromium, Edge and Firefox. Each user enables unlock separately.
+Installation leaves browser profiles and autostart settings intact.
 
 Install the downloaded package on Ubuntu 24.04 using APT, which also installs its
 runtime dependencies:
@@ -104,4 +106,6 @@ Install the exact filename printed by the builder with `sudo dnf install`, then
 fully quit any previous app instance and launch `/usr/bin/bitwarden-desktop-next`.
 A per-user launcher in `~/.local/share/applications` can override the packaged
 system entry, especially when a development preview has been registered before.
-The RPM does not modify vault data, register browser hosts or enable autostart.
+The RPM installs the same browser manifests as the DEB, using
+`/usr/lib64/mozilla/native-messaging-hosts` for Firefox. It preserves modified
+configurations with `%config(noreplace)` and leaves vault data and autostart intact.

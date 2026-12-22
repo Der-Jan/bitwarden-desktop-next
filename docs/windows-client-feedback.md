@@ -21,23 +21,13 @@ controls appear in the **Appearance** tab.
 
 ## Browser detection and tray defaults
 
-The browser picker lists detected executables, including Microsoft Edge. Windows
-detection checks normal machine/per-user locations, PATH and App Paths in both
-registry views. A refresh button rescans the installed browser list. Helium is
-not offered merely because it is in the supported-browser enum.
-
-Helium discovery includes its Windows installer layout,
-`imput/Helium/Application/chrome.exe`, under both per-user and system install
-roots. Its executable is not named `helium.exe` in that layout. Detection and
-native-host support are separate: the Windows picker now explains Helium's
-existing registration restriction instead of leaving the disabled button
-unexplained. Missing installation files do not count as an installed browser.
-
-Windows browser registration now uses per-user Native Messaging entries in both
-registry views for Edge, Chrome, Chromium and Firefox. Helium registration remains
-unavailable on Windows. The app creates its own host copy in its application data
-directory; distributing the standalone desktop EXE is sufficient. Re-register after
-moving/replacing the desktop EXE; close the browser first if the host is in use.
+The installer registers a dedicated Native Messaging relay for Edge, Chrome,
+Chromium and Firefox in both per-user registry views. Close the browsers and
+desktop before updating through setup. The portable EXE runs without browser
+integration. Settings → Integrations controls unlock permission and saved
+approvals. The diagnostic command `--check-installed-browsers` also detects
+Helium under `imput/Helium/Application/chrome.exe`. Windows setup has no
+separate Helium registration target.
 
 The bridge uses an owner/SYSTEM-only, local named pipe. Both ends verify the peer
 process/user, and the host verifies a signed browser executable, its signed original
@@ -47,7 +37,7 @@ use it. These checks supplement the existing current-account and approval checks
 Browser requests use the desktop approval flow. The Windows OpenSSH agent
 service is unrelated to this connection.
 
-**Undo browser connection setup** restores the previous per-user native-host
+The uninstaller restores the previous per-user native-host
 registration and preserves later changes made by another application. No machine
 registration or browser policy is changed. Browser/enterprise policies may still
 prohibit per-user Native Messaging.
