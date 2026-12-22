@@ -9,7 +9,7 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
         let args: Vec<_> = std::env::args_os().collect();
         if let Some(index) = args.iter().position(|value| value == "--browser-fixture") {
             let fixture = args.get(index + 1).ok_or("Missing fixture directory")?;
-            check_edge(&root, Path::new(fixture))?;
+            check_browser(&root, Path::new(fixture))?;
         }
         Ok(())
     });
@@ -135,15 +135,26 @@ fn check(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-// Explicit optional check using an isolated Edge profile and a synthetic extension.
+// Explicit optional check using an isolated browser profile and a synthetic extension.
 // The fixture never loads a vault or has any key-release handler.
-fn check_edge(root: &Path, extension: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let edge = ["ProgramFiles(x86)", "ProgramFiles"]
-        .into_iter()
-        .filter_map(std::env::var_os)
-        .map(|path| std::path::PathBuf::from(path).join("Microsoft/Edge/Application/msedge.exe"))
-        .find(|path| path.is_file())
-        .ok_or("Edge is unavailable")?;
+fn check_browser(root: &Path, extension: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let (executable, key) = if let Some(path) = std::env::var_os("BW_FIXTURE_CHROMIUM") {
+        (
+            std::path::PathBuf::from(path),
+            windows_registration::CHROMIUM,
+        )
+    } else {
+        let edge = ["ProgramFiles(x86)", "ProgramFiles"]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .map(|path| {
+                std::path::PathBuf::from(path).join("Microsoft/Edge/Application/msedge.exe")
+            })
+            .find(|path| path.is_file())
+            .ok_or("Edge is unavailable")?;
+        (edge, windows_registration::EDGE)
+    };
+    let expected = windows::browser_image(&executable).ok_or("Invalid fixture browser")?;
     let app = std::env::current_exe()?.canonicalize()?;
     let pipe = windows::pipe_path(&root.join("edge-relay"));
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -152,10 +163,10 @@ fn check_edge(root: &Path, extension: &Path) -> Result<(), Box<dyn std::error::E
     let result = runtime.block_on(async {
         let security = windows::Security::new()?;
         let mut listener = security.server(&pipe, true)?;
-        windows_registration::install_at(super::browsers::Browser::Edge, &pipe, root, app)?;
-        let profile = root.join("edge-profile");
-        let errors = std::fs::File::create(root.join("edge.log"))?;
-        let child = std::process::Command::new(edge)
+        windows_registration::install_at(&[key], &pipe, root, &app)?;
+        let profile = root.join("browser-profile");
+        let errors = std::fs::File::create(root.join("browser.log"))?;
+        let child = std::process::Command::new(&executable)
             .args([
                 "--headless=new",
                 "--no-first-run",
@@ -198,7 +209,7 @@ fn check_edge(root: &Path, extension: &Path) -> Result<(), Box<dyn std::error::E
             .ok_or("Missing relay")?,
         )
         .ok_or("Native host caller verification failed")?;
-        if browser.label != "Microsoft Edge" {
+        if browser.label != expected || browser.executable != executable.canonicalize()? {
             return Err("Unexpected calling browser".into());
         }
         let hello = tokio::time::timeout(
@@ -223,7 +234,7 @@ fn check_edge(root: &Path, extension: &Path) -> Result<(), Box<dyn std::error::E
         {
             return Err("Unexpected native-messaging response".into());
         }
-        println!("Real Edge native-messaging relay and browser process verification passed");
+        println!("Real {expected} native-messaging relay and browser process verification passed");
         Ok::<_, Box<dyn std::error::Error>>(())
     });
     // Always undo the temporary native-host registration, including on timeout.

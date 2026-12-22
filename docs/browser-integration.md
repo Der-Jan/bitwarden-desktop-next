@@ -178,16 +178,17 @@ KDE preview uses Wayland/EGL.
 ## Windows Native Messaging
 
 Run the per-user Windows installer with **Browser integration** selected.
-It installs the desktop under `%LOCALAPPDATA%\Programs\Bitwarden Desktop Next`
-and a separate relay under `%LOCALAPPDATA%\bitwarden-desktop-next\browser-host`.
-Close the desktop and browsers before updating. Setup replaces the old full
-desktop copy in that directory. Run setup again to update both binaries.
+Setup puts the desktop, proxy, both browser manifests and registration backup
+in `%LOCALAPPDATA%\Programs\Bitwarden Desktop Next`. When switching from
+1.1.0, uninstall that version first to restore its registry entries and remove
+the old proxy. Vault data and saved approvals stay in the user data directory.
+Close the desktop and browsers before running setup for subsequent updates.
 The portable EXE has no registration controls and cannot act as the relay.
 
 Setup saves existing values in both registry views before changing them.
 The uninstaller restores the previous value or removes the app's value when
 there was no previous host. Updates and removal leave subsequent external
-replacements alone. Helium has no separate Windows registry target.
+replacements alone. Helium can use the Chromium registration when its executable passes the same signature checks.
 
 The named pipe has an explicit owner/SYSTEM DACL, rejects remote clients and
 uses first-instance protection. OS-reported peer PIDs, user SIDs and executable

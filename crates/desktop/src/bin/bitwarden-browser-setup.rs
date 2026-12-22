@@ -2,14 +2,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(windows)]
-#[path = "../services/browser_integration/browsers.rs"]
-mod browsers;
-#[cfg(windows)]
 #[path = "../services/browser_integration/host.rs"]
 mod host;
-#[cfg(windows)]
-#[path = "../services/browser_integration/installed.rs"]
-mod installed;
 #[cfg(windows)]
 #[path = "../services/private_files.rs"]
 mod private_files;

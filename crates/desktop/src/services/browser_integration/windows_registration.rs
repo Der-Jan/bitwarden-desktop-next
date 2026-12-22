@@ -1,11 +1,8 @@
 //! Explicit, reversible per-user Native Messaging registration in both views.
 use super::private_files::{atomic_write, read_bounded};
-use super::{browsers::Browser, host::Config, wire};
+use super::{host::Config, wire};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::Path};
 use windows_settings_sys::Win32::{Foundation::*, System::Registry::*};
 
 fn wide(value: &str) -> Vec<u16> {
@@ -144,102 +141,90 @@ fn save(root: &Path, records: &Records) -> Result<(), String> {
         .map_err(|_| "Cannot preserve previous browser registration".into())
 }
 
-pub(super) fn helper(root: &Path) -> PathBuf {
-    root.join("bitwarden-browser-proxy.exe")
-}
+pub(super) const EDGE: &str = r"Software\Microsoft\Edge\NativeMessagingHosts\com.8bit.bitwarden";
+pub(super) const CHROMIUM: &str = r"Software\Chromium\NativeMessagingHosts\com.8bit.bitwarden";
+const CHROME: &str = r"Software\Google\Chrome\NativeMessagingHosts\com.8bit.bitwarden";
+const FIREFOX: &str = r"Software\Mozilla\NativeMessagingHosts\com.8bit.bitwarden";
+
 pub(super) fn setup(install: bool) -> Result<(), String> {
+    let app = super::windows::installed_app().ok_or("Unknown app location")?;
+    let root = app.parent().ok_or("Missing application directory")?;
+    if !install {
+        return restore_at(root).map(|_| ());
+    }
     let data = dirs::data_local_dir()
         .ok_or("Missing local app data")?
         .join("bitwarden-desktop-next");
-    let root = data.join("browser-host");
-    if !install {
-        restore_at(&root)?;
-        return Ok(());
-    }
-    let app = super::windows::installed_app()
-        .ok_or("Unknown app location")?
-        .canonicalize()
-        .map_err(|_| "Desktop application is missing")?;
-    let pipe = super::windows::pipe_path(&data);
-    // Browser vendors read these per-user keys even when installed later.
-    for browser in [
-        Browser::Chrome,
-        Browser::Chromium,
-        Browser::Edge,
-        Browser::Firefox,
-    ] {
-        install_at(browser, &pipe, &root, app.clone())?;
-    }
-    Ok(())
+    install_at(
+        &[CHROME, CHROMIUM, EDGE, FIREFOX],
+        &super::windows::pipe_path(&data),
+        root,
+        &app,
+    )
 }
 
 pub(super) fn install_at(
-    browser: Browser,
+    keys: &[&str],
     pipe: &Path,
     root: &Path,
-    app: PathBuf,
-) -> Result<String, String> {
-    let key = match browser {
-        Browser::Edge => r"Software\Microsoft\Edge\NativeMessagingHosts\com.8bit.bitwarden",
-        Browser::Chrome => r"Software\Google\Chrome\NativeMessagingHosts\com.8bit.bitwarden",
-        Browser::Chromium => r"Software\Chromium\NativeMessagingHosts\com.8bit.bitwarden",
-        Browser::Firefox => r"Software\Mozilla\NativeMessagingHosts\com.8bit.bitwarden",
-        Browser::Helium => {
-            return Err("Windows registration for Helium is not supported yet".into());
-        }
-    };
-    let target = helper(root);
+    app: &Path,
+) -> Result<(), String> {
+    let target = root.join("bitwarden-browser-proxy.exe");
     if !target.is_file() {
         return Err("Missing installed browser helper".into());
     }
     let config = Config {
         app_sha256: super::host::digest(&app).map_err(|_| "Cannot read desktop executable")?,
-        app,
+        app: app.into(),
         pipe: pipe.into(),
     };
     atomic_write(
-        &root,
+        root,
         "bitwarden-browser-proxy.json",
         &serde_json::to_vec(&config).map_err(|_| "Invalid browser helper configuration")?,
     )
     .map_err(|_| "Cannot save browser helper configuration")?;
-    let directory = root.join(match browser {
-        Browser::Edge => "edge",
-        Browser::Chrome => "chrome",
-        Browser::Chromium => "chromium",
-        Browser::Firefox => "firefox",
-        Browser::Helium => unreachable!(),
-    });
-    let manifest_path = directory.join("com.8bit.bitwarden.json");
-    let mut manifest = serde_json::json!({"name":"com.8bit.bitwarden","description":"Bitwarden native desktop unlock","path":target,"type":"stdio"});
-    if browser == Browser::Firefox {
-        manifest["allowed_extensions"] = serde_json::json!([wire::FIREFOX_ID]);
-    } else {
-        manifest["allowed_origins"] = serde_json::json!(
-            wire::CHROMIUM_IDS
-                .iter()
-                .map(|id| format!("chrome-extension://{id}/"))
-                .collect::<Vec<_>>()
-        );
+    // All Chromium-based browsers share the same origin allowlist.
+    for (name, firefox) in [("chromium.json", false), ("com.8bit.bitwarden.json", true)] {
+        let mut group = keys
+            .iter()
+            .copied()
+            .filter(|key| (*key == FIREFOX) == firefox)
+            .peekable();
+        if group.peek().is_none() {
+            continue;
+        }
+        let manifest_path = root.join(name);
+        let mut manifest = serde_json::json!({"name":"com.8bit.bitwarden","description":"Bitwarden native desktop unlock","path":target,"type":"stdio"});
+        if firefox {
+            manifest["allowed_extensions"] = serde_json::json!([wire::FIREFOX_ID]);
+        } else {
+            manifest["allowed_origins"] = serde_json::json!(
+                wire::CHROMIUM_IDS
+                    .iter()
+                    .map(|id| format!("chrome-extension://{id}/"))
+                    .collect::<Vec<_>>()
+            );
+        }
+        atomic_write(
+            root,
+            name,
+            &serde_json::to_vec_pretty(&manifest)
+                .map_err(|_| "Cannot encode native host manifest")?,
+        )
+        .map_err(|_| "Cannot save native host manifest")?;
+        let text = manifest_path
+            .to_str()
+            .ok_or("Invalid browser manifest path")?;
+        let installed = Value {
+            kind: REG_SZ,
+            bytes: wide(text).into_iter().flat_map(u16::to_le_bytes).collect(),
+        };
+        for key in group {
+            install_registry(root, key, &installed)?;
+        }
     }
-    atomic_write(
-        &directory,
-        "com.8bit.bitwarden.json",
-        &serde_json::to_vec_pretty(&manifest).map_err(|_| "Cannot encode native host manifest")?,
-    )
-    .map_err(|_| "Cannot save native host manifest")?;
-    let text = manifest_path
-        .to_str()
-        .ok_or("Invalid browser manifest path")?;
-    let installed = Value {
-        kind: REG_SZ,
-        bytes: wide(text).into_iter().flat_map(u16::to_le_bytes).collect(),
-    };
-    install_registry(&root, key, &installed)?;
-    Ok(format!(
-        "{} connected. Restart the browser, then enable browser unlock in the extension.",
-        browser.label()
-    ))
+    Ok(())
 }
 fn install_registry(root: &Path, key: &str, installed: &Value) -> Result<(), String> {
     let mut records = load(root)?;

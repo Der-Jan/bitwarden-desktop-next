@@ -7,7 +7,6 @@ RequestExecutionLevel user
 !define APP "Bitwarden Desktop Next"
 !define MAIN "bitwarden-desktop-next.exe"
 !define PROXY "bitwarden-browser-proxy.exe"
-!define HOST "$LOCALAPPDATA\bitwarden-desktop-next\browser-host"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\BitwardenDesktopNext"
 Name "${APP} ${VERSION}"
 OutFile "${STAGE}\setup.exe"
@@ -56,8 +55,8 @@ Section "Bitwarden Desktop Next" SecApp
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 
-Section "Browser integration (Chrome, Chromium, Edge, Firefox)" SecBrowser
-  SetOutPath "${HOST}"
+Section "Browser integration (Chrome, Chromium, Edge, Firefox, Helium)" SecBrowser
+  SetOutPath "$INSTDIR"
   File "${STAGE}\${PROXY}"
   WriteRegDWORD HKCU "${UNINSTALL}" "BrowserIntegration" 1
   !insertmacro Registration install
@@ -65,7 +64,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} "Install for the current Windows user. Close Bitwarden before updating."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecBrowser} "Connect the Bitwarden extension for all four browsers. Replaces previous native host registrations until uninstall. Close your browsers before updating."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecBrowser} "Connect the Bitwarden extension for supported browsers. Replaces previous native host registrations until uninstall. Close your browsers before updating."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Function .onInit
@@ -85,18 +84,11 @@ Section "Uninstall"
   ReadRegDWORD $0 HKCU "${UNINSTALL}" "BrowserIntegration"
   ${If} $0 == 1
     !insertmacro Registration restore
-    Delete "${HOST}\${PROXY}"
-    Delete "${HOST}\bitwarden-browser-proxy.json"
-    Delete "${HOST}\windows-registrations.json"
-    Delete "${HOST}\chrome\com.8bit.bitwarden.json"
-    RMDir "${HOST}\chrome"
-    Delete "${HOST}\chromium\com.8bit.bitwarden.json"
-    RMDir "${HOST}\chromium"
-    Delete "${HOST}\firefox\com.8bit.bitwarden.json"
-    RMDir "${HOST}\firefox"
-    Delete "${HOST}\edge\com.8bit.bitwarden.json"
-    RMDir "${HOST}\edge"
-    RMDir "${HOST}"
+    Delete "$INSTDIR\${PROXY}"
+    Delete "$INSTDIR\bitwarden-browser-proxy.json"
+    Delete "$INSTDIR\windows-registrations.json"
+    Delete "$INSTDIR\chromium.json"
+    Delete "$INSTDIR\com.8bit.bitwarden.json"
   ${EndIf}
   Delete "$SMPROGRAMS\${APP}.lnk"
   Delete "$INSTDIR\${MAIN}"

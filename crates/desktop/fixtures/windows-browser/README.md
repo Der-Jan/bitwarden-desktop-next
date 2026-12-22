@@ -6,9 +6,13 @@ Use the optimized Windows setup component from the release target directory alon
 .\bitwarden-browser-setup.exe --check-windows-browser --browser-fixture C:\src\bw-native-desktop\crates\desktop\fixtures\windows-browser
 ```
 
-The diagnostic creates an isolated Edge profile, temporarily registers its own
+To check a signed Chromium browser such as Helium, set
+`$env:BW_FIXTURE_CHROMIUM` to its executable path before running the command.
+The diagnostic then uses the Chromium registry entry instead of Edge's.
+
+The diagnostic creates an isolated browser profile, temporarily registers its own
 native host, verifies the host/browser process identities, and exchanges synthetic
-JSON through Edge's Native Messaging API. It restores the previous registration,
+JSON through the browser's Native Messaging API. It restores the previous registration,
 including after a timeout. No desktop vault profile or key-release handler is loaded.
 
 The manifest contains only the public extension identity key from the official

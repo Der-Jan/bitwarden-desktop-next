@@ -363,8 +363,7 @@ pub(super) fn installed_helper() -> Option<PathBuf> {
             {
                 return None;
             }
-            let proxy = dirs::data_local_dir()?
-                .join("bitwarden-desktop-next/browser-host/bitwarden-browser-proxy.exe");
+            let proxy = installed_app()?.with_file_name("bitwarden-browser-proxy.exe");
             (helper_hash(&proxy)? == hash).then_some(proxy)
         })
         .clone()
