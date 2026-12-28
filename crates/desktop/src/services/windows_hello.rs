@@ -1,5 +1,5 @@
 //! The Windows desktop consent prompt, owned by the main vault window.
-use std::{ffi::c_void, time::Duration};
+use std::{ffi::c_void, future::IntoFuture, time::Duration};
 use windows::{
     Security::Credentials::UI::{
         UserConsentVerificationResult as ResultCode, UserConsentVerifier,
@@ -86,14 +86,18 @@ pub(crate) async fn verify(window: isize) -> Result<Verified, String> {
                 )
             }
             .map_err(platform_error)?;
-            let result =
-                match tokio::time::timeout(Duration::from_secs(90), operation.clone()).await {
-                    Ok(result) => result.map_err(platform_error)?,
-                    Err(_) => {
-                        let _ = operation.Cancel();
-                        return Err("Windows Hello verification timed out.".into());
-                    }
-                };
+            let mut completion = operation.clone().into_future();
+            let result = match tokio::time::timeout(Duration::from_secs(90), &mut completion).await
+            {
+                Ok(result) => result.map_err(platform_error)?,
+                Err(_) => {
+                    let _ = operation.Cancel();
+                    // Cancel is asynchronous. Let the native dialog close before
+                    // allowing a retry. Ignore any late verification result.
+                    let _ = tokio::time::timeout(Duration::from_secs(5), completion).await;
+                    return Err("Windows Hello verification timed out.".into());
+                }
+            };
             match result {
                 ResultCode::Verified => Ok(Verified(())),
                 ResultCode::Canceled => Err("Windows Hello verification was canceled.".into()),

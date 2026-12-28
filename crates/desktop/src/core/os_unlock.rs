@@ -4,6 +4,16 @@ use services::sdk::SessionClient;
 pub(crate) const ENABLE_WHILE_LOCKED: &str =
     "Unlock your vault before enabling OS credential-store unlock.";
 
+// An active native dialog outlives the login form when the account changes.
+// Only its completion callback can release the slot, even for stale results.
+#[cfg(windows)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HelloState {
+    Idle,
+    StartupPending,
+    Verifying,
+}
+
 impl Core {
     pub(crate) fn restore_startup_account(&mut self, uid: UserId) {
         if self.startup_account_restored {
@@ -12,6 +22,11 @@ impl Core {
         self.startup_account_restored = true;
         self.switch_user(uid);
         if self.manager.os_unlock_ref(&uid).is_some() {
+            #[cfg(windows)]
+            {
+                self.hello = HelloState::StartupPending;
+            }
+            #[cfg(not(windows))]
             self.unlock_os_store();
         }
     }
@@ -77,6 +92,10 @@ impl Core {
             return;
         };
         #[cfg(windows)]
+        if self.hello == HelloState::Verifying {
+            return;
+        }
+        #[cfg(windows)]
         let Some(window) = self.hello_window else {
             self.login.error = Some("Open the main vault window to use Windows Hello.".into());
             return;
@@ -87,10 +106,12 @@ impl Core {
         self.login.error = None;
         #[cfg(windows)]
         {
+            self.hello = HelloState::Verifying;
             let generation = self.generation;
             self.events.spawn(
                 services::windows_hello::verify(window),
                 move |core, result| {
+                    core.hello = HelloState::Idle;
                     if core.active != Some(uid) || core.generation != generation {
                         return;
                     }

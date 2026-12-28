@@ -174,6 +174,8 @@ pub struct Core {
     pub os_unlock_busy: bool,
     #[cfg(windows)]
     pub(crate) hello_window: Option<isize>,
+    #[cfg(windows)]
+    pub(crate) hello: os_unlock::HelloState,
     startup_account_restored: bool,
     pub locking: HashSet<UserId>,
     pub removing: HashSet<UserId>,
@@ -289,6 +291,8 @@ impl Core {
             os_unlock_busy: false,
             #[cfg(windows)]
             hello_window: None,
+            #[cfg(windows)]
+            hello: os_unlock::HelloState::Idle,
             startup_account_restored: false,
             locking: HashSet::new(),
             removing: HashSet::new(),
@@ -468,6 +472,10 @@ impl Core {
         self.detail_open = false;
         self.detail_request = None;
         self.detail_save = None;
+        #[cfg(windows)]
+        if self.hello == os_unlock::HelloState::StartupPending {
+            self.hello = os_unlock::HelloState::Idle;
+        }
         self.os_unlock_busy = false;
         self.placement_editor = None;
         self.editor = None;

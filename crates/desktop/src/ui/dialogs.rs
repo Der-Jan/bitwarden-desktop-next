@@ -26,12 +26,6 @@ impl Application {
         if self.profile_save.is_some() && self.profile_save.map(|p| p.0) == self.core.server_saved {
             self.close_profile_editor();
         }
-        if !self.core.settings_open {
-            ctx.data_mut(|data| {
-                data.remove::<f32>(Id::unique("settings-content-height"));
-                data.remove::<(f32, Option<egui::Vec2>, u8)>(Id::unique("settings-resize-state"));
-            });
-        }
         self.bulk_action_dialog(ctx);
         self.merge_dialog(ctx);
         self.profile_dialog(ctx);
@@ -160,26 +154,18 @@ impl Application {
         let mut changed = false;
         let previous_uri_default = self.core.settings.uri_match_default;
         let mut close_for_os_unlock = false;
-        let monitor = ctx
-            .input_for(
-                egui::ViewportId::from_hash_of(("tool-window", "settings")),
-                |i| i.viewport().monitor_size,
-            )
-            .or_else(|| ctx.input_for(egui::ViewportId::ROOT, |i| i.viewport().monitor_size));
-        let previous_height =
-            ctx.data(|data| data.get_temp::<f32>(Id::unique("settings-content-height")));
-        let initial_height = previous_height
-            .map(|height| settings_height(height, monitor))
-            .unwrap_or(760.);
+        // A tab change must never change the native viewport builder's size.
+        let size = settings_size(ctx.input(|i| i.viewport().monitor_size));
         let open = self.native_tool_window(
             ctx,
             "settings",
             "Settings",
-            [640., initial_height],
+            size,
             |this, ui| {
                 let app = this;
                 let tab_id = Id::unique("settings-selected-tab");
                 let mut tab = ui.ctx().data(|data| data.get_temp::<SettingsTab>(tab_id)).unwrap_or_default();
+                #[cfg(test)]
                 let tabs_top = ui.cursor().top();
                 ui.horizontal_wrapped(|ui| {
                     for item in SettingsTab::ALL {
@@ -188,8 +174,9 @@ impl Application {
                 });
                 ui.ctx().data_mut(|data| data.insert_temp(tab_id, tab));
                 ui.separator();
+                #[cfg(test)]
                 let tabs_height = ui.cursor().top() - tabs_top;
-                let scroll = egui::ScrollArea::vertical()
+                let _scroll = egui::ScrollArea::vertical()
                     .id_salt(("settings-scroll", tab))
                     .auto_shrink([false, false])
                     .scroll_bar_visibility(
@@ -496,36 +483,9 @@ impl Application {
                             }
                         }
                     });
-                let height = tabs_height + scroll.content_size.y;
-                let height_id = Id::unique("settings-content-height");
-                let resize_id = Id::unique("settings-resize-state");
-                // Wayland can supply monitor/configure information after the
-                // first pass. Also keep the builder's size consistent with the
-                // requested size instead of resetting it to the initial 760px.
-                let monitor = ui.input(|i| i.viewport().monitor_size).or(monitor);
-                let target = settings_height(height, monitor);
-                let actual = ui.ctx().viewport_rect().size();
-                let previous = ui
-                    .ctx()
-                    .data(|data| data.get_temp::<(f32, Option<egui::Vec2>, u8)>(resize_id));
-                let mut attempts = previous
-                    .filter(|(h, m, _)| (height - *h).abs() <= 1. && *m == monitor)
-                    .map_or(0, |(_, _, attempts)| attempts);
-                if actual.y + 1. < target && attempts < 3 {
-                    ui.ctx()
-                        .send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
-                            actual.x, target,
-                        )));
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(32));
-                    ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
-                    attempts += 1;
-                } else if actual.y + 1. >= target {
-                    attempts = 0;
-                }
+                #[cfg(test)]
                 ui.ctx().data_mut(|data| {
-                    data.insert_temp(height_id, height);
-                    data.insert_temp(resize_id, (height, monitor, attempts));
+                    data.insert_temp(Id::unique("settings-content-height"), tabs_height + _scroll.content_size.y);
                 });
             },
         );
@@ -916,9 +876,14 @@ fn duration(ui: &mut egui::Ui, label: &str, value: &mut DurationSecs, presets: &
 }
 
 /// Leave room for desktop panels and native window decorations.
-fn settings_height(content_height: f32, monitor: Option<egui::Vec2>) -> f32 {
-    let limit = monitor.map_or(content_height + 24., |size| (size.y - 96.).max(350.));
-    (content_height + 24.).clamp(350., limit.max(350.))
+fn settings_size(monitor: Option<egui::Vec2>) -> [f32; 2] {
+    let desired = egui::vec2(760., 860.);
+    let Some(screen) = monitor else {
+        return desired.into();
+    };
+    (screen - egui::vec2(64., 64.))
+        .clamp(egui::vec2(560., 350.), desired)
+        .into()
 }
 
 impl Application {

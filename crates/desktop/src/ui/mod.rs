@@ -319,6 +319,31 @@ impl Application {
             self.drain_clipboard(&ctx, render_scope, copy_source);
             return;
         }
+        #[cfg(windows)]
+        {
+            use crate::core::os_unlock::HelloState;
+            // Wait for the owner window's first presentation. A second launch
+            // or tray activation must not put that owner in front of Hello.
+            if self.core.hello == HelloState::StartupPending {
+                if ctx.cumulative_frame_nr() == 0 {
+                    ctx.request_repaint();
+                } else {
+                    self.core.hello = HelloState::Idle;
+                    if !self.core.hidden && !self.core.quit_requested {
+                        self.core.unlock_os_store();
+                    }
+                }
+            }
+            if self.core.hello == HelloState::Verifying {
+                // Defer focus requests and always-on-top auxiliary dialogs.
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.centered_and_justified(|ui| {
+                        ui.label("Waiting for Windows Hello…");
+                    });
+                });
+                return;
+            }
+        }
         if ctx.input(|i| !i.events.is_empty()) {
             self.core.record_activity();
         }
@@ -407,6 +432,12 @@ impl Application {
                     });
                 });
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        // A manual unlock can start during login rendering in this very frame.
+        #[cfg(windows)]
+        if self.core.hello == crate::core::os_unlock::HelloState::Verifying {
+            ctx.request_repaint();
+            return;
         }
         self.dialogs(&ctx);
         self.auxiliary_windows(&ctx);
