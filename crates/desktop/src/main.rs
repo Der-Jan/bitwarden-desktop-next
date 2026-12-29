@@ -73,7 +73,20 @@ fn main() -> eframe::Result {
         .build()
         .expect("background runtime");
     let _entered = runtime.enter();
-    ui::window_loop::run()
+    #[cfg(windows)]
+    if !paths::is_demo() {
+        services::windows_update::clean_previous();
+    }
+    ui::window_loop::run()?;
+    #[cfg(windows)]
+    {
+        // The replacement must not wake the quitting app via its instance pipe.
+        drop(_entered);
+        drop(runtime);
+        drop(_startup_guard);
+        services::windows_update::finish();
+    }
+    Ok(())
 }
 
 fn init_tracing() {

@@ -18,6 +18,8 @@ mod proxy;
 #[cfg(test)]
 mod tests;
 mod transfer;
+#[cfg(windows)]
+pub(crate) mod update;
 pub mod vault;
 
 use crate::{
@@ -192,6 +194,10 @@ pub struct Core {
     pub export_request: Option<uuid::Uuid>,
     pub import_open: bool,
     pub about_open: bool,
+    #[cfg(windows)]
+    pub(crate) update: update::Update,
+    #[cfg(windows)]
+    pub(crate) hide_update: bool,
     pub fingerprint_open: bool,
     pub folder_editor: Option<model::FolderEditor>,
     pub attachment_busy: Option<uuid::Uuid>,
@@ -309,6 +315,10 @@ impl Core {
             export_request: None,
             import_open: false,
             about_open: false,
+            #[cfg(windows)]
+            update: update::Update::Idle,
+            #[cfg(windows)]
+            hide_update: false,
             fingerprint_open: false,
             folder_editor: None,
             attachment_busy: None,
@@ -342,6 +352,8 @@ impl Core {
                         core.restore_profile(&store);
                     }
                     core.manager = manager;
+                    #[cfg(windows)]
+                    core.check_update(true);
                     core.loading = false;
                     core.screen = Screen::Login;
                     if let Some(uid) = core.manager.user_ids().first().copied() {

@@ -328,12 +328,32 @@ impl Broker {
         builder: ClientBuilder,
         route: &Route,
     ) -> Result<(ClientBuilder, u64), String> {
+        self.configure_proxy(builder, route, true)
+    }
+    #[cfg(windows)]
+    pub(crate) fn update_client(
+        &self,
+        builder: ClientBuilder,
+        url: &url::Url,
+    ) -> Result<ClientBuilder, String> {
+        // A GitHub request must not change the active account's proxy challenge.
+        self.configure_proxy(builder, &self.route(url)?, false)
+            .map(|(client, _)| client)
+    }
+    fn configure_proxy(
+        &self,
+        builder: ClientBuilder,
+        route: &Route,
+        account: bool,
+    ) -> Result<(ClientBuilder, u64), String> {
         if self.0.config.invalid {
             return Err("The configured HTTPS proxy is invalid or unsupported; HTTP/HTTPS proxies are supported".into());
         }
         let mut state = self.0.state.lock().unwrap();
         let mut builder = builder.no_proxy();
-        state.address = route.key();
+        if account {
+            state.address = route.key();
+        }
         if let Some(endpoint) = &route.endpoint {
             let mut proxy = Proxy::https(endpoint.raw.as_str())
                 .map_err(|_| "Invalid proxy configuration")?

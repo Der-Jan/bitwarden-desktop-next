@@ -94,6 +94,8 @@ pub struct Settings {
 
     /// Desktop autostart, reconciled with the actual entry at startup.
     pub open_at_login: bool,
+    #[cfg(windows)]
+    pub check_updates: bool,
 
     /// Opt-in local browser key release and SSH agent integrations.
     pub browser_integration: bool,
@@ -151,6 +153,8 @@ impl Default for Settings {
             theme: Default::default(),
             language: String::new(),
             open_at_login: false,
+            #[cfg(windows)]
+            check_updates: true,
             browser_integration: false,
             browser_integration_fingerprint: false,
             ssh_agent: false,

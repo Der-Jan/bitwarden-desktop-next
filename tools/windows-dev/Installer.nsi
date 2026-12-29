@@ -87,6 +87,9 @@ Function .onInit
   ReadRegDWORD $0 HKCU "${UNINSTALL}" "BrowserIntegration"
   ${If} $0 == 1
     !insertmacro SetSectionFlag ${SecBrowser} ${SF_RO}
+  ${ElseIf} ${FileExists} "$INSTDIR\Uninstall.exe"
+    ; Preserve an earlier choice to install without the relay.
+    !insertmacro UnselectSection ${SecBrowser}
   ${EndIf}
 FunctionEnd
 

@@ -47,6 +47,8 @@ impl Application {
                         env!("CARGO_PKG_VERSION")
                     ));
                     ui.label(&self.font_description);
+                    #[cfg(windows)]
+                    self.update_controls(ui);
                     ui.hyperlink_to(
                         "Source code",
                         "https://github.com/Der-Jan/bitwarden-desktop-next",
@@ -255,6 +257,11 @@ impl Application {
                                 if let Some(error) = &app.core.autostart_error { ui.colored_label(ui.visuals().error_fg_color, error); }
                                 if cfg!(windows) { ui.weak("Windows Settings → Apps → Startup"); }
                                 ui.weak("Opens the app after desktop login using your existing unlock settings. No tray support is required. The app uses your platform's proxy settings.");
+                                #[cfg(windows)]
+                                if !crate::paths::is_demo() {
+                                    app.update_controls(ui);
+                                    changed |= ui.checkbox(&mut app.core.settings.check_updates, "Check GitHub at startup (once every 24 hours)").changed();
+                                }
                             }
                             SettingsTab::Security => {
                                 ui.heading(super::labels::text("Security"));

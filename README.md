@@ -35,6 +35,29 @@ provenance and publishes the packages and `SHA256SUMS` on the
 To verify a download, run `gh attestation verify FILE --repo Der-Jan/bitwarden-desktop-next`
 with the downloaded file path in place of `FILE`.
 
+## Windows updates
+
+Windows checks the [latest stable GitHub release](https://github.com/Der-Jan/bitwarden-desktop-next/releases/latest)
+at startup, at most once per 24 hours. Turn this off in **Settings → General**.
+Use **Check for updates** there or under **About** for a manual check. The
+request uses Windows Internet Settings and a separate HTTPS client without
+vault tokens, account certificates or a user identifier. GitHub sees the IP
+address and request time. Demo profiles skip update checks.
+
+- **Portable EXE** — Choose **Update portable EXE** to replace the executable
+  in place. Restart now or on your next launch. The folder must be writable
+  and support Windows Internet zone metadata. The next launch cleans up
+  the previous copy.
+- **Installed app** — Choose **Download setup**, close the browsers and
+  finish editing, then choose **Quit and run setup**. The app closes before
+  Windows opens the installer. Existing browser integration is updated as
+  part of setup. The update cache retains at most one installer.
+
+The updater checks file size and SHA-256 against both the GitHub release
+metadata and its `SHA256SUMS`. Both come from the same GitHub repository.
+These checks detect download corruption and do not authenticate the publisher
+independently. The Windows builds are unsigned. Windows may prompt before launch.
+
 ## Project plans
 
 Proposed hardening and server integration requirements:

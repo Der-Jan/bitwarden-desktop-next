@@ -34,6 +34,8 @@ pub mod uri_matching;
 
 #[cfg(windows)]
 pub(crate) mod windows_hello;
+#[cfg(windows)]
+pub(crate) mod windows_update;
 
 #[cfg(windows)]
 mod windows_public_suffix;

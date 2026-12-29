@@ -11,6 +11,8 @@ mod sends;
 mod tests;
 mod text_edit;
 mod typography;
+#[cfg(windows)]
+mod update;
 pub(crate) fn check_fonts() -> Result<(), String> {
     typography::check()
 }
@@ -388,6 +390,8 @@ impl Application {
             }
         }
         egui::Panel::top("application-menu").show(ui, |ui| self.menus(ui));
+        #[cfg(windows)]
+        self.update_notice(ui);
         let mut status_height = 0.;
         if self.core.unlocked() {
             if !matches!(self.core.screen, Screen::Send) {
