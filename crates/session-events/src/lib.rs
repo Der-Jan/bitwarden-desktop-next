@@ -5,9 +5,8 @@
 //! the OS reports one of those state changes.
 //!
 //! Platforms:
-//! - **Linux**: logind D-Bus signals (`Lock`/`Unlock` and `PrepareForSleep`).
-//!   Requires systemd-logind on the system bus; otherwise the stream stays
-//!   silent.
+//! - **Linux**: logind lock, activity and sleep events on the system bus,
+//!   plus ScreenSaver changes on the desktop session bus.
 //! - **macOS**: `NSDistributedNotificationCenter` (`com.apple.screenIsLocked`
 //!   / `com.apple.screenIsUnlocked`) and `NSWorkspace.notificationCenter`
 //!   (`NSWorkspaceWillSleep` / `NSWorkspaceDidWake`).
@@ -35,6 +34,8 @@ pub enum SessionEvent {
     Locked,
     /// The screen has been unlocked.
     Unlocked,
+    /// The desktop may be available. Recheck before prompting.
+    DesktopChanged,
     /// The system is about to suspend (sleep / hibernate).
     Suspended,
     /// The system has resumed from suspend.
@@ -74,5 +75,30 @@ pub fn event_stream() -> impl Stream<Item = SessionEvent> + Send + 'static {
             }
         }
         EmptyStream
+    }
+}
+
+/// Snapshot for scheduling an interactive prompt, never an authorization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesktopState {
+    Ready,
+    LockedOrInactive,
+    Unknown,
+}
+
+/// Inspect the current session without blocking the GUI thread.
+#[cfg(any(windows, target_os = "linux"))]
+pub async fn desktop_state() -> DesktopState {
+    #[cfg(windows)]
+    {
+        tokio::task::spawn_blocking(windows::desktop_state)
+            .await
+            .unwrap_or(DesktopState::Unknown)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        tokio::time::timeout(std::time::Duration::from_secs(3), linux::desktop_state())
+            .await
+            .unwrap_or(DesktopState::Unknown)
     }
 }

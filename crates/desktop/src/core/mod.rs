@@ -177,7 +177,10 @@ pub struct Core {
     #[cfg(windows)]
     pub(crate) hello_window: Option<isize>,
     #[cfg(windows)]
-    pub(crate) hello: os_unlock::HelloState,
+    // Only the completion callback may release the native dialog slot.
+    pub(crate) hello_verifying: bool,
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(crate) startup_unlock: Option<os_unlock::StartupUnlock>,
     startup_account_restored: bool,
     pub locking: HashSet<UserId>,
     pub removing: HashSet<UserId>,
@@ -298,7 +301,9 @@ impl Core {
             #[cfg(windows)]
             hello_window: None,
             #[cfg(windows)]
-            hello: os_unlock::HelloState::Idle,
+            hello_verifying: false,
+            #[cfg(any(windows, target_os = "linux"))]
+            startup_unlock: None,
             startup_account_restored: false,
             locking: HashSet::new(),
             removing: HashSet::new(),
@@ -484,9 +489,9 @@ impl Core {
         self.detail_open = false;
         self.detail_request = None;
         self.detail_save = None;
-        #[cfg(windows)]
-        if self.hello == os_unlock::HelloState::StartupPending {
-            self.hello = os_unlock::HelloState::Idle;
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            self.startup_unlock = None;
         }
         self.os_unlock_busy = false;
         self.placement_editor = None;

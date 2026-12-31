@@ -70,17 +70,24 @@ impl Core {
             core.hidden = false;
             core.restore_requested = true;
         });
-        self.listen(session_events::event_stream(), |core, event| match event {
-            session_events::SessionEvent::Suspended => {
-                core.timeout.note_suspend();
-                core.system_lock();
+        self.listen(session_events::event_stream(), |core, event| {
+            #[cfg(any(windows, target_os = "linux"))]
+            if let Some(pending) = &mut core.startup_unlock {
+                pending.phase = os_unlock::StartupPhase::AwaitFocus;
             }
-            session_events::SessionEvent::Locked => core.system_lock(),
-            session_events::SessionEvent::Resumed => {
-                core.timeout.note_resume();
-                core.check_timeouts();
+            match event {
+                session_events::SessionEvent::Suspended => {
+                    core.timeout.note_suspend();
+                    core.system_lock();
+                }
+                session_events::SessionEvent::Locked => core.system_lock(),
+                session_events::SessionEvent::Resumed => {
+                    core.timeout.note_resume();
+                    core.check_timeouts();
+                }
+                session_events::SessionEvent::Unlocked
+                | session_events::SessionEvent::DesktopChanged => {}
             }
-            session_events::SessionEvent::Unlocked => {}
         });
         self.listen(
             services::broadcast_stream::from_receiver(

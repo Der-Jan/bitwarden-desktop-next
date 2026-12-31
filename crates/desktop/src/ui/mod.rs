@@ -304,6 +304,85 @@ impl eframe::App for Application {
     }
 }
 impl Application {
+    #[cfg(any(windows, target_os = "linux"))]
+    fn poll_startup_unlock(&mut self, ctx: &egui::Context) {
+        use crate::core::os_unlock::StartupPhase;
+        let Some(mut pending) = self.core.startup_unlock else {
+            return;
+        };
+        let (focused, closing) = ctx.input(|i| {
+            (
+                i.focused
+                    && i.viewport().focused != Some(false)
+                    && i.viewport().minimized != Some(true),
+                i.viewport().close_requested(),
+            )
+        });
+        if self.any_modal()
+            || self.core.proxy_auth.is_some()
+            || self.core.ssh_approval.is_some()
+            || self.core.hidden
+            || self.core.quit_requested
+            || closing
+            || self.core.login.busy
+        {
+            #[cfg(windows)]
+            pending
+                .attempt
+                .log("startup canceled, window closing, hidden or busy");
+            self.core.startup_unlock = None;
+            return;
+        }
+
+        #[cfg(windows)]
+        let focused = {
+            let Some(window) = self.core.hello_window else {
+                return;
+            };
+            if pending.attempt.window == 0 {
+                pending.attempt.window = window;
+            }
+            if window != pending.attempt.window {
+                pending.attempt.log("startup canceled, owner changed");
+                self.core.startup_unlock = None;
+                return;
+            }
+            focused && pending.attempt.ui_ready(false)
+        };
+        if !focused || self.core.loading {
+            #[cfg(windows)]
+            if pending.phase != StartupPhase::AwaitFocus {
+                pending.attempt.log("waiting for activation");
+                pending.attempt.ui_ready(true);
+            }
+            pending.phase = StartupPhase::AwaitFocus;
+            self.core.startup_unlock = Some(pending);
+            return;
+        }
+
+        let frame = ctx.cumulative_frame_nr();
+        match pending.phase {
+            StartupPhase::AwaitFocus => {
+                #[cfg(windows)]
+                pending
+                    .attempt
+                    .log(format_args!("activated frame={frame} focused={focused}"));
+                self.core.startup_unlock = Some(pending);
+                self.core.check_startup_desktop(frame);
+            }
+            StartupPhase::Checking(_) | StartupPhase::WaitingForDesktop => {}
+            // A second egui pass in the same frame is not a presentation.
+            StartupPhase::Ready(checked) if checked == frame => ctx.request_repaint(),
+            StartupPhase::Ready(_) => {
+                self.core.startup_unlock = None;
+                self.core.begin_os_unlock(
+                    #[cfg(windows)]
+                    pending.attempt,
+                );
+            }
+        }
+    }
+
     fn show(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.core.poll();
@@ -321,22 +400,11 @@ impl Application {
             self.drain_clipboard(&ctx, render_scope, copy_source);
             return;
         }
+        #[cfg(any(windows, target_os = "linux"))]
+        self.poll_startup_unlock(&ctx);
         #[cfg(windows)]
         {
-            use crate::core::os_unlock::HelloState;
-            // Wait for the owner window's first presentation. A second launch
-            // or tray activation must not put that owner in front of Hello.
-            if self.core.hello == HelloState::StartupPending {
-                if ctx.cumulative_frame_nr() == 0 {
-                    ctx.request_repaint();
-                } else {
-                    self.core.hello = HelloState::Idle;
-                    if !self.core.hidden && !self.core.quit_requested {
-                        self.core.unlock_os_store();
-                    }
-                }
-            }
-            if self.core.hello == HelloState::Verifying {
+            if self.core.hello_verifying {
                 // Defer focus requests and always-on-top auxiliary dialogs.
                 egui::CentralPanel::default().show(ui, |ui| {
                     ui.centered_and_justified(|ui| {
@@ -439,7 +507,7 @@ impl Application {
         }
         // A manual unlock can start during login rendering in this very frame.
         #[cfg(windows)]
-        if self.core.hello == crate::core::os_unlock::HelloState::Verifying {
+        if self.core.hello_verifying {
             ctx.request_repaint();
             return;
         }

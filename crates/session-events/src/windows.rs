@@ -36,7 +36,55 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use crate::SessionEvent;
+use crate::{DesktopState, SessionEvent};
+
+// WM_WTSSESSION_CHANGE event missing from the generated Win32 bindings.
+const WTS_SESSION_DESKTOP_READY: u32 = 0xF;
+
+pub(crate) fn desktop_state() -> DesktopState {
+    use windows::Win32::System::RemoteDesktop::{
+        WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK, WTSActive,
+        WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx,
+    };
+    use windows::core::PWSTR;
+
+    let mut buffer = PWSTR::null();
+    let mut bytes = 0;
+    // SAFETY: WTS allocates the buffer. Read only a complete level-one
+    // structure and release the allocation before returning the snapshot.
+    unsafe {
+        if WTSQuerySessionInformationW(
+            None,
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            &mut buffer,
+            &mut bytes,
+        )
+        .is_err()
+            || buffer.is_null()
+        {
+            return DesktopState::Unknown;
+        }
+        let state = if bytes as usize >= size_of::<WTSINFOEXW>() {
+            let info = &*buffer.0.cast::<WTSINFOEXW>();
+            if info.Level == 1 {
+                let session = &info.Data.WTSInfoExLevel1;
+                match session.SessionFlags as u32 {
+                    _ if session.SessionState != WTSActive => DesktopState::LockedOrInactive,
+                    WTS_SESSIONSTATE_LOCK => DesktopState::LockedOrInactive,
+                    WTS_SESSIONSTATE_UNLOCK => DesktopState::Ready,
+                    _ => DesktopState::Unknown,
+                }
+            } else {
+                DesktopState::Unknown
+            }
+        } else {
+            DesktopState::Unknown
+        };
+        WTSFreeMemory(buffer.0.cast());
+        state
+    }
+}
 
 const CLASS_NAME: PCWSTR = w!("BitwardenSessionEventsWindow");
 
@@ -181,6 +229,7 @@ unsafe extern "system" fn window_proc(
                 let event = match wparam.0 as u32 {
                     WTS_SESSION_LOCK => Some(SessionEvent::Locked),
                     WTS_SESSION_UNLOCK => Some(SessionEvent::Unlocked),
+                    WTS_SESSION_DESKTOP_READY => Some(SessionEvent::DesktopChanged),
                     _ => None,
                 };
                 if let Some(ev) = event {

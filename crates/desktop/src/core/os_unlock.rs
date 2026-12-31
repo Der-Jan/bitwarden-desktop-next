@@ -1,17 +1,26 @@
 use super::*;
 use services::sdk::SessionClient;
+#[cfg(windows)]
+use services::windows_hello::{Attempt, Trigger};
 
 pub(crate) const ENABLE_WHILE_LOCKED: &str =
     "Unlock your vault before enabling OS credential-store unlock.";
 
-// An active native dialog outlives the login form when the account changes.
-// Only its completion callback can release the slot, even for stale results.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HelloState {
-    Idle,
-    StartupPending,
-    Verifying,
+pub(crate) enum StartupPhase {
+    AwaitFocus,
+    Checking(u64),
+    WaitingForDesktop,
+    Ready(u64),
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[derive(Clone, Copy)]
+pub(crate) struct StartupUnlock {
+    pub phase: StartupPhase,
+    #[cfg(windows)]
+    pub attempt: Attempt,
 }
 
 impl Core {
@@ -22,13 +31,53 @@ impl Core {
         self.startup_account_restored = true;
         self.switch_user(uid);
         if self.manager.os_unlock_ref(&uid).is_some() {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             {
-                self.hello = HelloState::StartupPending;
+                self.startup_unlock = Some(StartupUnlock {
+                    phase: StartupPhase::AwaitFocus,
+                    #[cfg(windows)]
+                    attempt: {
+                        let attempt =
+                            Attempt::new(Trigger::Startup, self.hello_window.unwrap_or_default());
+                        attempt.log("startup scheduled");
+                        attempt.ui_ready(true);
+                        attempt
+                    },
+                });
             }
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "linux")))]
             self.unlock_os_store();
         }
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(crate) fn check_startup_desktop(&mut self, frame: u64) {
+        let Some(pending) = &mut self.startup_unlock else {
+            return;
+        };
+        pending.phase = StartupPhase::Checking(frame);
+        self.events
+            .spawn(session_events::desktop_state(), move |core, state| {
+                let Some(pending) = &mut core.startup_unlock else {
+                    return;
+                };
+                // Discard results from before a focus change, session event or manual attempt.
+                if pending.phase != StartupPhase::Checking(frame) {
+                    return;
+                }
+                #[cfg(windows)]
+                pending.attempt.log(format_args!("desktop={state:?}"));
+                tracing::debug!(?state, "startup desktop check");
+                match state {
+                    session_events::DesktopState::Ready => {
+                        pending.phase = StartupPhase::Ready(frame)
+                    }
+                    session_events::DesktopState::LockedOrInactive => {
+                        pending.phase = StartupPhase::WaitingForDesktop
+                    }
+                    session_events::DesktopState::Unknown => core.startup_unlock = None,
+                }
+            });
     }
 
     pub(super) fn configure_os_unlock(
@@ -79,7 +128,30 @@ impl Core {
             },
         );
     }
+
     pub fn unlock_os_store(&mut self) {
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            self.startup_unlock = None;
+        }
+        self.begin_os_unlock(
+            #[cfg(windows)]
+            Attempt::new(Trigger::Manual, self.hello_window.unwrap_or_default()),
+        );
+    }
+
+    pub(crate) fn begin_os_unlock(&mut self, #[cfg(windows)] attempt: Attempt) {
+        #[cfg(windows)]
+        {
+            attempt.log(format_args!(
+                "begin busy={} in_flight={}",
+                self.login.busy, self.hello_verifying
+            ));
+            attempt.ui_ready(true);
+            if self.hello_verifying {
+                return;
+            }
+        }
         let Some(uid) = self.active else {
             return;
         };
@@ -92,10 +164,6 @@ impl Core {
             return;
         };
         #[cfg(windows)]
-        if self.hello == HelloState::Verifying {
-            return;
-        }
-        #[cfg(windows)]
         let Some(window) = self.hello_window else {
             self.login.error = Some("Open the main vault window to use Windows Hello.".into());
             return;
@@ -106,23 +174,28 @@ impl Core {
         self.login.error = None;
         #[cfg(windows)]
         {
-            self.hello = HelloState::Verifying;
+            self.hello_verifying = true;
             let generation = self.generation;
             self.events.spawn(
-                services::windows_hello::verify(window),
+                services::windows_hello::verify(attempt),
                 move |core, result| {
-                    core.hello = HelloState::Idle;
+                    core.hello_verifying = false;
                     if core.active != Some(uid) || core.generation != generation {
+                        attempt.log("discarded stale session");
                         return;
                     }
                     if core.hello_window != Some(window) {
+                        attempt.log("discarded changed owner");
                         core.login.busy = false;
                         return;
                     }
                     match result {
-                        Ok(verified) => core.read_os_unlock_key(uid, store, reference, verified),
+                        Ok(verified) => {
+                            core.read_os_unlock_key(uid, store, reference, verified, attempt)
+                        }
                         Err(error) => {
                             core.login.busy = false;
+                            attempt.log("verification failed, vault unlock skipped");
                             core.login.error = Some(error);
                         }
                     }
@@ -139,13 +212,18 @@ impl Core {
         store: services::accounts::profile::ProfileStore,
         reference: uuid::Uuid,
         #[cfg(windows)] verified: services::windows_hello::Verified,
+        #[cfg(windows)] attempt: Attempt,
     ) {
         let Some(data) = self.manager.unlock_data_for(&uid) else {
             self.login.busy = false;
+            #[cfg(windows)]
+            attempt.log("vault unlock unavailable");
             self.login.error = Some("The account could not be unlocked. Try again.".into());
             return;
         };
         let generation = self.generation;
+        #[cfg(windows)]
+        attempt.log("vault unlock started");
         let unlock = data.unlock_from_os_store(
             store,
             reference,
@@ -153,6 +231,8 @@ impl Core {
             verified,
         );
         self.events.spawn(unlock, move |core, result| {
+            #[cfg(windows)]
+            attempt.log(format_args!("vault unlock success={} stale={}", result.is_ok(), core.active != Some(uid) || core.generation != generation));
             if core.active != Some(uid) || core.generation != generation {
                 return;
             }
